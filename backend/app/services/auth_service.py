@@ -48,14 +48,33 @@ class AuthService:
 
         In production a well-known default password (published in the repository) is never
         usable: the seeded admin gets an unusable hash instead, and an existing admin still
-        on the published default is locked the same way until DEFAULT_ADMIN_PASSWORD is set.
+        on the published default is locked the same way. Once a strong DEFAULT_ADMIN_PASSWORD
+        is configured, the next start applies it to locked accounts; any other password is kept.
         """
-        block_default = settings.is_production and settings.is_default_admin_password_used
+        # A blank or too-short value (e.g. an empty dashboard field) counts as not configured.
+        block_default = settings.is_production and (
+            settings.is_default_admin_password_used or len(settings.DEFAULT_ADMIN_PASSWORD.strip()) < 8
+        )
         cursor = conn.execute("SELECT id, hashed_password FROM users WHERE role = 'ADMIN';")
         admins = cursor.fetchall()
         if admins and settings.is_production:
             for admin in admins:
-                if verify_password(PUBLISHED_DEFAULT_ADMIN_PASSWORD, admin["hashed_password"]):
+                is_locked = admin["hashed_password"] == ADMIN_LOGIN_DISABLED_PLACEHOLDER
+                if is_locked and block_default:
+                    logger.warning(
+                        "SECURITY: Administrator password login is still disabled; "
+                        "set a strong DEFAULT_ADMIN_PASSWORD and restart to enable it."
+                    )
+                elif is_locked:
+                    conn.execute(
+                        "UPDATE users SET hashed_password = ?, updated_at = ? WHERE id = ?;",
+                        (hash_password(settings.DEFAULT_ADMIN_PASSWORD), _now_iso(), admin["id"]),
+                    )
+                    conn.commit()
+                    logger.warning(
+                        "SECURITY: Administrator password login re-enabled with the configured DEFAULT_ADMIN_PASSWORD."
+                    )
+                elif verify_password(PUBLISHED_DEFAULT_ADMIN_PASSWORD, admin["hashed_password"]):
                     replacement = (
                         ADMIN_LOGIN_DISABLED_PLACEHOLDER
                         if block_default
@@ -76,7 +95,7 @@ class AuthService:
             if block_default:
                 hashed = ADMIN_LOGIN_DISABLED_PLACEHOLDER
                 logger.warning(
-                    "SECURITY: DEFAULT_ADMIN_PASSWORD is unset or a published default in production; "
+                    "SECURITY: DEFAULT_ADMIN_PASSWORD is unset, too short or a published default in production; "
                     "the seeded administrator cannot log in until a strong DEFAULT_ADMIN_PASSWORD is configured."
                 )
             else:

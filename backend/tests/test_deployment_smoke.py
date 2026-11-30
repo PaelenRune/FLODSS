@@ -117,6 +117,41 @@ def test_production_rotates_existing_default_admin_to_configured_password(tmp_pa
         assert login('A-strong-unique-Passw0rd!').status_code == 200
 
 
+@pytest.mark.parametrize('seeded_in_production', [True, False])
+def test_locked_production_admin_unlocks_once_password_is_configured(tmp_path, monkeypatch, seeded_in_production):
+    """On a persistent database, setting DEFAULT_ADMIN_PASSWORD later must unlock a locked admin."""
+    monkeypatch.setattr(db_manager, '_custom_db_path', str(tmp_path / 'prod-unlock.db'))
+    monkeypatch.setattr(db_manager, '_migrated', False)
+    published, strong = 'FlodssAdmin2026!', 'A-strong-unique-Passw0rd!'
+
+    def login_status(password):
+        # A real restart clears the in-memory login limiter; each call here simulates one.
+        auth_service.rate_limiter.reset_all()
+        with TestClient(app) as client:
+            return client.post(
+                f'{settings.API_V1_PREFIX}/auth/login',
+                json={'email': settings.DEFAULT_ADMIN_EMAIL, 'password': password},
+            ).status_code
+
+    monkeypatch.setattr(settings, 'DEFAULT_ADMIN_PASSWORD', published)
+    if not seeded_in_production:
+        assert login_status(published) == 200
+    monkeypatch.setattr(settings, 'ENVIRONMENT', 'production')
+    assert login_status(published) == 401
+    # Still locked (and still able to start) while the password is unset, blank or too short.
+    for unusable in (published, '', '        ', 'short'):
+        monkeypatch.setattr(settings, 'DEFAULT_ADMIN_PASSWORD', unusable)
+        assert login_status(published) == 401
+
+    monkeypatch.setattr(settings, 'DEFAULT_ADMIN_PASSWORD', strong)
+    assert login_status(strong) == 200
+    assert login_status(published) == 401
+
+    # A password already in use is not overwritten by later configuration changes.
+    monkeypatch.setattr(settings, 'DEFAULT_ADMIN_PASSWORD', 'Another-unique-Passw0rd!')
+    assert login_status(strong) == 200
+
+
 @pytest.mark.skipif(not (FRONTEND_DIST / 'index.html').exists(), reason='Build frontend before production SPA smoke test')
 def test_production_spa_and_built_assets():
     with TestClient(app) as client:
