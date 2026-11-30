@@ -4,7 +4,10 @@ import { useLanguage } from '../context/LanguageContext';
 import {
   OptimizationRunRecord,
   ContinuousLayout,
+  EvaluationReport,
+  FacilityLayoutProblem,
 } from '../types/api';
+import { fingerprint } from '../utils/fingerprint';
 import {
   getProjectExperimentsApi,
   getExperimentRunApi,
@@ -12,22 +15,27 @@ import {
 } from '../services/api';
 
 interface ProjectManagerCardProps {
-  currentProblemId?: string;
+  currentProblem?: FacilityLayoutProblem | null;
   currentSolution?: ContinuousLayout | null;
-  currentMetrics?: Record<string, any> | null;
-  currentAlgorithmName?: string;
+  currentEvaluation?: EvaluationReport | null;
+  executionInfo?: {
+    algorithm: string;
+    seed?: number;
+    durationMs?: number;
+    config?: Record<string, any>;
+  } | null;
   onRestoreRun?: (runData: {
     run: OptimizationRunRecord;
     layout: ContinuousLayout;
     metrics: Record<string, any>;
-  }) => void;
+  }) => void | Promise<void>;
 }
 
 export const ProjectManagerCard: React.FC<ProjectManagerCardProps> = ({
-  currentProblemId,
+  currentProblem,
   currentSolution,
-  currentMetrics,
-  currentAlgorithmName,
+  currentEvaluation,
+  executionInfo,
   onRestoreRun,
 }) => {
   const {
@@ -84,7 +92,7 @@ export const ProjectManagerCard: React.FC<ProjectManagerCardProps> = ({
   };
 
   const handleSaveCurrentExperiment = async () => {
-    if (!activeProject || !currentProblemId || !currentMetrics) {
+    if (!activeProject || !currentProblem || !currentSolution || !currentEvaluation) {
       setStatusMsg({
         text: t('Lütfen aktif bir problem ve optimizasyon çözümünün bulunduğundan emin olun.', 'Please ensure a problem and optimization run are active.'),
         type: 'error',
@@ -94,20 +102,33 @@ export const ProjectManagerCard: React.FC<ProjectManagerCardProps> = ({
     setIsSavingRun(true);
     setStatusMsg(null);
     try {
+      const seed = executionInfo?.seed;
+      const durationMs = executionInfo?.durationMs;
       const req = {
         project_id: activeProject.id,
-        problem_id: currentProblemId,
-        algorithm_name: currentAlgorithmName || 'Manual/Algorithm',
+        problem_id: currentProblem.id,
+        algorithm_name: executionInfo?.algorithm || currentEvaluation.algorithm_name || 'Manual/Algorithm',
         algorithm_version: '1.0.0',
-        parameters: {},
-        random_seed: 42,
-        runtime_ms: 500.0,
-        problem_hash: `hash_${currentProblemId}`,
-        evaluation_config_hash: 'config_default',
-        layout_signature: currentSolution ? `sig_${Date.now()}` : 'sig_none',
-        is_feasible: Boolean(currentMetrics.is_feasible ?? true),
-        canonical_metrics: currentMetrics,
-        layout_data: currentSolution || undefined,
+        // The API needs a number for seed and runtime; these flags mark a 0 that means "not recorded".
+        parameters: {
+          ...(executionInfo?.config ?? {}),
+          seed_recorded: seed !== undefined,
+          runtime_recorded: durationMs !== undefined,
+        },
+        random_seed: seed ?? 0,
+        runtime_ms: durationMs ?? 0,
+        problem_hash: await fingerprint(currentProblem),
+        evaluation_config_hash: await fingerprint(currentEvaluation.evaluation_config),
+        layout_signature: currentEvaluation.layout_signature,
+        is_feasible: currentEvaluation.is_feasible,
+        canonical_metrics: {
+          material_handling_cost: currentEvaluation.material_handling_cost,
+          flow_distance: currentEvaluation.flow_distance,
+          relationship_satisfaction: currentEvaluation.relationship_satisfaction_percentage,
+          soft_penalty: currentEvaluation.soft_penalty,
+          is_feasible: currentEvaluation.is_feasible,
+        },
+        layout_data: currentSolution,
       };
 
       await saveExperimentApi(activeProject.id, req);
@@ -125,7 +146,7 @@ export const ProjectManagerCard: React.FC<ProjectManagerCardProps> = ({
     try {
       const detail = await getExperimentRunApi(runId);
       if (detail.layout && onRestoreRun) {
-        onRestoreRun({
+        await onRestoreRun({
           run: detail.run,
           layout: detail.layout as ContinuousLayout,
           metrics: detail.run.canonical_metrics || {},
@@ -324,8 +345,8 @@ export const ProjectManagerCard: React.FC<ProjectManagerCardProps> = ({
                       <tr key={r.id} style={{ borderBottom: '1px solid #1e293b' }}>
                         <td style={{ padding: '0.4rem', fontWeight: 600, color: '#38bdf8' }}>{r.algorithm_name}</td>
                         <td style={{ padding: '0.4rem' }}>{r.problem_id}</td>
-                        <td style={{ padding: '0.4rem' }}>{mhc !== undefined ? mhc.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}</td>
-                        <td style={{ padding: '0.4rem' }}>{r.runtime_ms.toFixed(1)} ms</td>
+                        <td style={{ padding: '0.4rem' }}>{typeof mhc === 'number' ? mhc.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '—'}</td>
+                        <td style={{ padding: '0.4rem' }}>{r.runtime_ms > 0 ? `${r.runtime_ms.toFixed(1)} ms` : '—'}</td>
                         <td style={{ padding: '0.4rem', color: r.is_feasible ? '#34d399' : '#f87171' }}>{r.is_feasible ? t('✓ Uygun', '✓ Feasible') : t('✗ Uygun Değil', '✗ Infeasible')}</td>
                         <td style={{ padding: '0.4rem', textAlign: 'right' }}>
                           <button

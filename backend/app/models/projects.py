@@ -2,7 +2,7 @@
 
 from enum import Enum
 from typing import Any, Dict, List, Optional
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 class PermissionLevel(str, Enum):
@@ -22,6 +22,12 @@ class RunStatus(str, Enum):
 class ProjectCreate(BaseModel):
     name: str = Field(..., min_length=2, max_length=120)
     description: Optional[str] = None
+
+    @field_validator("name", mode="before")
+    @classmethod
+    def strip_name(cls, value: Any) -> Any:
+        """Trim first so a whitespace-only name fails the length check."""
+        return value.strip() if isinstance(value, str) else value
 
 
 class ProjectResponse(BaseModel):

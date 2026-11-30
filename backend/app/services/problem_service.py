@@ -145,7 +145,7 @@ class ProblemService:
                         flow_count=len(problem.flows),
                         relationship_count=len(problem.relationships),
                         constraint_count=len(problem.constraints),
-                        file_path=str(json_file),
+                        file_path=json_file.name,
                     )
                 )
             except Exception:
@@ -160,11 +160,9 @@ class ProblemService:
 
         # Search matching JSON files
         for json_file in self.examples_dir.glob("*.json"):
-            if json_file.stem == problem_id:
-                return self.load_problem(json_file)
             try:
                 prob = self.load_problem(json_file)
-                if prob.id == problem_id:
+                if json_file.stem == problem_id or prob.id == problem_id:
                     return prob
             except Exception:
                 continue

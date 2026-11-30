@@ -61,6 +61,7 @@ import {
   ContinuousLayout,
   EvaluationReport,
   LayoutValidationResult,
+  OptimizationRunRecord,
   ProblemSummary,
 } from '../types/api';
 
@@ -119,6 +120,29 @@ export const Dashboard: React.FC = () => {
   const cockpitScenarios = useCockpitScenarios(problem, layout, evaluation, executionInfo?.algorithm, validation);
 
   const problemVersionRef = React.useRef<number>(0);
+  const problemIdRef = React.useRef<string | null>(null);
+  problemIdRef.current = problem?.id ?? null;
+  const analysisVersionRef = React.useRef<number>(0);
+
+  /** Validate and evaluate a layout, ignoring replies that a newer layout or problem has superseded. */
+  const analyzeLayout = async (
+    target: FacilityLayoutProblem,
+    targetLayout: ContinuousLayout,
+    known: { validation?: LayoutValidationResult | null; evaluation?: EvaluationReport | null } = {}
+  ) => {
+    const version = ++analysisVersionRef.current;
+    const isCurrent = () => analysisVersionRef.current === version;
+    setValidation(known.validation ?? null);
+    setEvaluation(known.evaluation ?? null);
+    await Promise.all([
+      known.validation ? null : validateLayout(target.id, targetLayout, target)
+        .then((result) => { if (isCurrent()) setValidation(result); })
+        .catch((err) => console.warn('Layout validation failed:', err)),
+      known.evaluation ? null : evaluateLayout(target.id, targetLayout, undefined, target)
+        .then((result) => { if (isCurrent()) setEvaluation(result); })
+        .catch((err) => console.warn('Layout evaluation failed:', err)),
+    ]);
+  };
 
   const { user, isLoading: authLoading } = useAuth();
   const { t } = useLanguage();
@@ -162,6 +186,7 @@ export const Dashboard: React.FC = () => {
   useEffect(() => {
     if (!user) {
       problemVersionRef.current += 1;
+      analysisVersionRef.current += 1;
       setAvailableProblems([]);
       setProblem(null);
       setLayout(null);
@@ -220,6 +245,7 @@ export const Dashboard: React.FC = () => {
   // Handle benchmark or custom project loading
   const handleLoadExample = async (problemId: string) => {
     problemVersionRef.current += 1;
+    analysisVersionRef.current += 1;
     const currentVersion = problemVersionRef.current;
     setLayout(null);
     setValidation(null);
@@ -234,7 +260,13 @@ export const Dashboard: React.FC = () => {
     try {
       const prob = await fetchExampleProblem(problemId);
       if (problemVersionRef.current !== currentVersion) return;
+      // A solver for the previous problem may have finished while this one was loading.
+      analysisVersionRef.current += 1;
       setProblem(prob);
+      setLayout(null);
+      setValidation(null);
+      setEvaluation(null);
+      setExecutionInfo(null);
 
       // Attempt to find matching layout
       try {
@@ -263,12 +295,7 @@ export const Dashboard: React.FC = () => {
         : prev
     ));
     if (layout) {
-      validateLayout(updatedProblem.id, layout, updatedProblem)
-        .then(setValidation)
-        .catch(() => {});
-      evaluateLayout(updatedProblem.id, layout, undefined, updatedProblem)
-        .then(setEvaluation)
-        .catch(() => {});
+      analyzeLayout(updatedProblem, layout);
     }
   };
 
@@ -281,19 +308,10 @@ export const Dashboard: React.FC = () => {
     problemOverride?: FacilityLayoutProblem
   ) => {
     const targetProblem = problemOverride ?? problem;
+    // A solver started for another problem may finish after the user has switched.
+    if (!targetProblem || targetProblem.id !== problemIdRef.current) return;
     setLayout(newLayout);
-    setEvaluation(null);
-    setValidation(null);
-    if (newValidation) {
-      setValidation(newValidation);
-    } else if (targetProblem) {
-      validateLayout(targetProblem.id, newLayout, targetProblem).then(setValidation).catch(() => {});
-    }
-    if (newEvaluation) {
-      setEvaluation(newEvaluation);
-    } else if (targetProblem) {
-      evaluateLayout(targetProblem.id, newLayout, undefined, targetProblem).then(setEvaluation).catch(() => {});
-    }
+    analyzeLayout(targetProblem, newLayout, { validation: newValidation, evaluation: newEvaluation });
     if (metadata) {
       setExecutionInfo({
         algorithm: metadata.algorithm || t('Özel Çözücü', 'Custom Solver'),
@@ -306,19 +324,43 @@ export const Dashboard: React.FC = () => {
 
   const handleImportLayout = async (importedLayout: ContinuousLayout) => {
     setLayout(importedLayout);
-    setEvaluation(null);
-    setValidation(null);
-    if (problem) {
-      try {
-        const valRes = await validateLayout(problem.id, importedLayout, problem);
-        setValidation(valRes);
-      } catch (_) {}
-      try {
-        const evalRes = await evaluateLayout(problem.id, importedLayout, undefined, problem);
-        setEvaluation(evalRes);
-      } catch (_) {}
-    }
+    setExecutionInfo({ algorithm: t('İçe Aktarılan Yerleşim', 'Imported Layout') });
+    if (problem) await analyzeLayout(problem, importedLayout);
     setActiveTab('layout');
+  };
+
+  /** Show a saved run on the problem it was solved for, not on whichever problem is open. */
+  const handleRestoreRun = async (
+    { run, layout: savedLayout }: { run: OptimizationRunRecord; layout: ContinuousLayout },
+    tab: TabId
+  ) => {
+    const version = ++problemVersionRef.current;
+    let target = problem?.id === run.problem_id ? problem : customProblems[run.problem_id];
+    if (!target) {
+      try {
+        target = await fetchExampleProblem(run.problem_id);
+      } catch {
+        throw new Error(t(
+          `Bu deneyin problemi (${run.problem_id}) bulunamadı; yerleşim yüklenmedi.`,
+          `The problem for this run (${run.problem_id}) was not found; the layout was not loaded.`
+        ));
+      }
+      if (problemVersionRef.current !== version) {
+        throw new Error(t('Başka bir problem açıldığı için yükleme iptal edildi.', 'Loading was cancelled because another problem was opened.'));
+      }
+    }
+    setProblem(target);
+    setSelectedDeptId(null);
+    setQuickStatus(null);
+    setLayout(savedLayout);
+    setExecutionInfo({
+      algorithm: run.algorithm_name,
+      seed: run.parameters?.seed_recorded ? run.random_seed : undefined,
+      durationMs: run.parameters?.runtime_recorded ? run.runtime_ms : undefined,
+      config: run.parameters,
+    });
+    analyzeLayout(target, savedLayout);
+    setActiveTab(tab);
   };
 
   const handleSelectParetoCandidate = (cand: any) => {
@@ -344,10 +386,8 @@ export const Dashboard: React.FC = () => {
         layout_signature: cand.layout_signature,
       };
       setLayout(newLayout);
-      if (problem) {
-        validateLayout(problem.id, newLayout, problem).then(setValidation).catch(() => {});
-        evaluateLayout(problem.id, newLayout, undefined, problem).then(setEvaluation).catch(() => {});
-      }
+      setExecutionInfo({ algorithm: cand.algorithm_source || t('Pareto Adayı', 'Pareto Candidate') });
+      if (problem) analyzeLayout(problem, newLayout);
     }
   };
 
@@ -356,6 +396,8 @@ export const Dashboard: React.FC = () => {
     if (!targetProblem || quickSolving) return;
     setQuickSolving(true);
     setQuickStatus(t('Çözücü çalışıyor...', 'Running solver...'));
+    const startVersion = problemVersionRef.current;
+    const isStale = () => problemVersionRef.current !== startVersion;
     const t0 = performance.now();
     try {
       if (algo === 'ga') {
@@ -365,6 +407,7 @@ export const Dashboard: React.FC = () => {
           config: { population_size: 30, generations: 25, random_seed: 42, max_runtime_seconds: 15.0 },
         });
         const t1 = performance.now();
+        if (isStale()) return;
         if (res.continuous_layout) {
           handleSolutionGenerated(res.continuous_layout, res.validation, res.evaluation, {
             algorithm: 'Genetic Algorithm v1',
@@ -386,6 +429,7 @@ export const Dashboard: React.FC = () => {
           config: { random_seed: 42, max_runtime_seconds: 10.0 },
         });
         const t1 = performance.now();
+        if (isStale()) return;
         const layoutObj = res.result?.layout || res.continuous_layout;
         if (layoutObj) {
           handleSolutionGenerated(layoutObj, res.validation, res.evaluation, {
@@ -414,6 +458,7 @@ export const Dashboard: React.FC = () => {
           config: { max_iterations: 25 },
         });
         const t1 = performance.now();
+        if (isStale()) return;
         handleSolutionGenerated(res.continuous_layout, null, res.final_evaluation, {
           algorithm: 'CRAFT',
           duration_ms: t1 - t0,
@@ -422,6 +467,7 @@ export const Dashboard: React.FC = () => {
       } else if (algo === 'corelap') {
         const res = await solveCORELAP({ problem_id: targetProblem.id, problem: targetProblem });
         const t1 = performance.now();
+        if (isStale()) return;
         handleSolutionGenerated(res.continuous_layout, res.validation, res.evaluation, {
           algorithm: 'CORELAP',
           duration_ms: t1 - t0,
@@ -434,6 +480,7 @@ export const Dashboard: React.FC = () => {
       } else if (algo === 'aldep') {
         const res = await solveALDEP({ problem_id: targetProblem.id, problem: targetProblem });
         const t1 = performance.now();
+        if (isStale()) return;
         handleSolutionGenerated(res.continuous_layout, res.validation, res.evaluation, {
           algorithm: 'ALDEP',
           duration_ms: t1 - t0,
@@ -445,6 +492,7 @@ export const Dashboard: React.FC = () => {
         );
       }
     } catch (err: any) {
+      if (isStale()) return;
       setQuickStatus(err?.message || t('Çözücü çalıştırılamadı', 'Solver execution failed'));
     } finally {
       setQuickSolving(false);
@@ -453,6 +501,9 @@ export const Dashboard: React.FC = () => {
 
   const handleCreateCustomProject = async (newProblem: FacilityLayoutProblem, autoOptimize: boolean) => {
     problemVersionRef.current += 1;
+    analysisVersionRef.current += 1;
+    // Updated here because the automatic solve below can start before the next render.
+    problemIdRef.current = newProblem.id;
     setCustomProblems((prev) => ({ ...prev, [newProblem.id]: newProblem }));
     setProblem(newProblem);
     setLayout(null);
@@ -662,20 +713,11 @@ export const Dashboard: React.FC = () => {
         <div>
           {!classicMode && user && (
             <ProjectManagerCard
-              currentProblemId={problem?.id}
+              currentProblem={problem}
               currentSolution={layout}
-              currentMetrics={evaluation ? {
-                material_handling_cost: evaluation.material_handling_cost,
-                flow_distance: evaluation.flow_distance,
-                relationship_satisfaction: evaluation.relationship_satisfaction_percentage,
-                soft_penalty: evaluation.soft_penalty,
-                is_feasible: evaluation.is_feasible,
-              } : null}
-              currentAlgorithmName={executionInfo?.algorithm}
-              onRestoreRun={({ layout: restoredLayout }) => {
-                handleSolutionGenerated(restoredLayout);
-                setActiveTab('cockpit');
-              }}
+              currentEvaluation={evaluation}
+              executionInfo={executionInfo}
+              onRestoreRun={(saved) => handleRestoreRun(saved, 'cockpit')}
             />
           )}
           <ExportCenterCard
@@ -694,20 +736,11 @@ export const Dashboard: React.FC = () => {
         <div>
           {!classicMode && user && (
             <ProjectManagerCard
-              currentProblemId={problem?.id}
+              currentProblem={problem}
               currentSolution={layout}
-              currentMetrics={evaluation ? {
-                material_handling_cost: evaluation.material_handling_cost,
-                flow_distance: evaluation.flow_distance,
-                relationship_satisfaction: evaluation.relationship_satisfaction_percentage,
-                soft_penalty: evaluation.soft_penalty,
-                is_feasible: evaluation.is_feasible,
-              } : null}
-              currentAlgorithmName={executionInfo?.algorithm}
-              onRestoreRun={({ layout: restoredLayout }) => {
-                handleSolutionGenerated(restoredLayout);
-                setActiveTab('cockpit');
-              }}
+              currentEvaluation={evaluation}
+              executionInfo={executionInfo}
+              onRestoreRun={(saved) => handleRestoreRun(saved, 'cockpit')}
             />
           )}
           <div style={{ marginBottom: '2rem' }}>
@@ -822,20 +855,11 @@ export const Dashboard: React.FC = () => {
         {/* Research Project & Experiment Isolation Card */}
         {user && (
           <ProjectManagerCard
-            currentProblemId={problem?.id}
+            currentProblem={problem}
             currentSolution={layout}
-            currentMetrics={evaluation ? {
-              material_handling_cost: evaluation.material_handling_cost,
-              flow_distance: evaluation.flow_distance,
-              relationship_satisfaction: evaluation.relationship_satisfaction_percentage,
-              soft_penalty: evaluation.soft_penalty,
-              is_feasible: evaluation.is_feasible,
-            } : null}
-            currentAlgorithmName={executionInfo?.algorithm}
-            onRestoreRun={({ layout: restoredLayout }) => {
-              handleSolutionGenerated(restoredLayout);
-              setActiveTab('layout');
-            }}
+            currentEvaluation={evaluation}
+            executionInfo={executionInfo}
+            onRestoreRun={(saved) => handleRestoreRun(saved, 'layout')}
           />
         )}
         {/* Navigation & Mode Bar */}

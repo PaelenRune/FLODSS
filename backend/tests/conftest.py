@@ -52,6 +52,13 @@ def init_test_db():
 
 
 from app.core.security import concurrency_manager, rate_limiter
+from app.api.routes import benchmarks as benchmark_routes
+
+
+@pytest.fixture(autouse=True)
+def isolate_benchmark_results(tmp_path, monkeypatch):
+    """Benchmark API tests must never overwrite the tracked files in experiments/results."""
+    monkeypatch.setattr(benchmark_routes, "RESULTS_DIR", tmp_path / "benchmark_results")
 
 
 @pytest.fixture(autouse=True)

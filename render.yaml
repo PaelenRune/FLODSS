@@ -14,6 +14,9 @@ services:
         value: "false"
       - key: AI_ENABLED
         value: "false"
+      # Render terminates HTTPS at its proxy, so the app cannot detect it by itself.
+      - key: SESSION_COOKIE_SECURE
+        value: "true"
       # Strong admin password, entered in the Render dashboard (never committed).
       # Without it, production refuses the published default and admin password login stays disabled.
       - key: DEFAULT_ADMIN_PASSWORD

@@ -86,6 +86,15 @@ def save_problem_to_project(
     """Save or associate a facility problem definition with a project."""
     name = payload.get("name") or payload.get("id") or "Untitled Problem"
     facility_data = payload.get("facility_data") or payload
+    if (
+        not isinstance(name, str)
+        or not isinstance(facility_data, dict)
+        or not isinstance(facility_data.get("id") or "", str)
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Problem 'name' and 'id' must be text and 'facility_data' must be an object.",
+        )
     try:
         return ProjectService.save_problem(
             project_id=project_id,

@@ -4,6 +4,7 @@ import hashlib
 import hmac
 import os
 import secrets
+import threading
 import time
 from collections import defaultdict
 from typing import Dict, List, Optional, Any
@@ -99,37 +100,43 @@ class JobConcurrencyManager:
 
     def __init__(self, max_total_jobs: int = 4):
         self._active_jobs: Dict[str, int] = defaultdict(int)
+        self._lock = threading.RLock()
         self.max_total_jobs = max_total_jobs
 
     def acquire(self, user_id: str, max_concurrent: int, max_total: Optional[int] = None) -> bool:
         """Attempt to acquire a job execution slot for a user while respecting total system limit."""
         effective_max_total = max_total if max_total is not None else self.max_total_jobs
-        if self.get_total_active_count() >= effective_max_total:
-            return False
-        current = self._active_jobs[user_id]
-        if current >= max_concurrent:
-            return False
-        self._active_jobs[user_id] += 1
-        return True
+        # Check and increment together: requests run on parallel worker threads.
+        with self._lock:
+            if self.get_total_active_count() >= effective_max_total:
+                return False
+            if self._active_jobs.get(user_id, 0) >= max_concurrent:
+                return False
+            self._active_jobs[user_id] += 1
+            return True
 
     def release(self, user_id: str):
         """Release a job execution slot."""
-        if self._active_jobs[user_id] > 0:
-            self._active_jobs[user_id] -= 1
-            if self._active_jobs[user_id] == 0:
-                del self._active_jobs[user_id]
+        with self._lock:
+            if self._active_jobs.get(user_id, 0) > 0:
+                self._active_jobs[user_id] -= 1
+                if self._active_jobs[user_id] == 0:
+                    del self._active_jobs[user_id]
 
     def get_active_count(self, user_id: str) -> int:
         """Return number of currently active jobs for user."""
-        return self._active_jobs[user_id]
+        with self._lock:
+            return self._active_jobs.get(user_id, 0)
 
     def get_total_active_count(self) -> int:
         """Return number of currently active jobs across all users."""
-        return sum(self._active_jobs.values())
+        with self._lock:
+            return sum(self._active_jobs.values())
 
     def reset_all(self):
         """Reset all active job counts."""
-        self._active_jobs.clear()
+        with self._lock:
+            self._active_jobs.clear()
 
 
 rate_limiter = RateLimiter()

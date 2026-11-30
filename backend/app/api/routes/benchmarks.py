@@ -18,7 +18,10 @@ from app.benchmark.exporter import (
 
 router = APIRouter(prefix="/benchmarks", tags=["benchmarks"])
 
-# In-memory storage for benchmark execution runs
+RESULTS_DIR = Path(__file__).resolve().parents[4] / "experiments" / "results"
+MAX_CACHED_RUNS = 20
+
+# In-memory storage for benchmark execution runs (oldest runs are evicted)
 _benchmark_cache: Dict[str, BenchmarkResult] = {}
 _latest_run_id: Optional[str] = None
 
@@ -43,9 +46,11 @@ def run_benchmark(
     # Cache run in memory
     _benchmark_cache[result.run_id] = result
     _latest_run_id = result.run_id
+    while len(_benchmark_cache) > MAX_CACHED_RUNS:
+        _benchmark_cache.pop(next(iter(_benchmark_cache)), None)
 
     # Persist latest results to disk
-    results_dir = Path(__file__).resolve().parent.parent.parent.parent.parent / "experiments" / "results"
+    results_dir = RESULTS_DIR
     try:
         results_dir.mkdir(parents=True, exist_ok=True)
         export_benchmark_json(result, results_dir / "benchmark_summary.json")
@@ -67,7 +72,7 @@ def get_latest_benchmark_result() -> BenchmarkResult:
         return _benchmark_cache[_latest_run_id]
 
     # Try loading from disk if cache is empty
-    results_json = Path(__file__).resolve().parent.parent.parent.parent.parent / "experiments" / "results" / "benchmark_summary.json"
+    results_json = RESULTS_DIR / "benchmark_summary.json"
     if results_json.exists():
         try:
             with open(results_json, "r", encoding="utf-8") as f:
@@ -89,7 +94,7 @@ def get_benchmark_result(run_id: str) -> BenchmarkResult:
         return _benchmark_cache[run_id]
 
     # Try loading from disk if run_id matches persisted file
-    results_json = Path(__file__).resolve().parent.parent.parent.parent.parent / "experiments" / "results" / "benchmark_summary.json"
+    results_json = RESULTS_DIR / "benchmark_summary.json"
     if results_json.exists():
         try:
             with open(results_json, "r", encoding="utf-8") as f:

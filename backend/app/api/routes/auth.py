@@ -358,3 +358,5 @@ def update_user_status(
         )
     except KeyError as ke:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(ke))
+    except ValueError as ve:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(ve))

@@ -4,8 +4,9 @@ import json
 import logging
 from pathlib import Path
 from typing import Any, Dict, Optional
-from fastapi import APIRouter, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 
+from app.api.deps import get_job_slot
 from app.ai.gemini_service import GeminiExplanationService
 from app.ai.local_explainer import LocalDeterministicExplainer
 from app.ai.models import (
@@ -21,6 +22,7 @@ from app.ai.models import (
 from app.ai.sanitizer import PayloadSanitizer, ServerConsentStore
 from app.core.config import settings
 from app.evaluation.canonical import CanonicalEvaluationService
+from app.models.auth import User
 from app.models.problem import FacilityLayoutProblem
 from app.models.representation import ContinuousLayout
 from app.models.solution import LayoutSolution
@@ -64,11 +66,11 @@ def _resolve_problem(problem_id: Optional[str] = None) -> FacilityLayoutProblem:
             return problem_service.load_problem(file_path)
 
     try:
-        return problem_service.load_problem(problem_id)
-    except Exception as ex:
+        return problem_service.get_example_problem(problem_id)
+    except (KeyError, FileNotFoundError):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail=f"Problem '{problem_id}' could not be resolved: {str(ex)}",
+            detail=f"Problem '{problem_id}' could not be resolved.",
         )
 
 
@@ -170,7 +172,10 @@ def get_ai_status() -> Dict[str, Any]:
 
 
 @router.post("/preview-payload", response_model=DataTransferPreview, summary="Preview Sanitized Payload Before Consenting")
-def preview_payload(request: PreviewPayloadRequest) -> DataTransferPreview:
+def preview_payload(
+    request: PreviewPayloadRequest,
+    _slot: Any = Depends(get_job_slot),
+) -> DataTransferPreview:
     """Generate and inspect sanitized data packet and receive a signed consent token bound to its hash."""
     _, payload = _build_context_and_payload(
         problem_id=request.problem_id,
@@ -183,7 +188,10 @@ def preview_payload(request: PreviewPayloadRequest) -> DataTransferPreview:
 
 
 @router.post("/explain-local", response_model=AIExplanationResult, summary="Offline Deterministic Decision Explanation")
-def explain_local(request: ExplainLocalRequest) -> AIExplanationResult:
+def explain_local(
+    request: ExplainLocalRequest,
+    _slot: Any = Depends(get_job_slot),
+) -> AIExplanationResult:
     """Execute 100% offline rule-based explanation grounded in canonical metrics without network access."""
     _, payload = _build_context_and_payload(
         problem_id=request.problem_id,
@@ -239,8 +247,17 @@ def grant_consent(request: GrantConsentRequest) -> GrantConsentResponse:
 
 
 @router.post("/explain-gemini", response_model=AIExplanationResult, summary="Grounded Decision Explanation via Gemini API")
-def explain_gemini(request: ExplainGeminiRequest) -> AIExplanationResult:
+def explain_gemini(
+    request: ExplainGeminiRequest,
+    current_user: User = Depends(get_job_slot),
+) -> AIExplanationResult:
     """Execute Gemini explanation after cryptographic verification of explicit user consent."""
+    if not current_user.allow_gemini:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Gemini access is not enabled for your account. Please contact an administrator.",
+        )
+
     _, payload = _build_context_and_payload(
         problem_id=request.problem_id,
         question_type=request.question_type,

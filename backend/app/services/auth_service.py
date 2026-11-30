@@ -671,6 +671,14 @@ class AuthService:
         role = update.role.value if update.role is not None else row["role"]
         now_str = _now_iso()
 
+        was_active_admin = row["role"] == UserRole.ADMIN.value and bool(row["is_active"])
+        if was_active_admin and not (is_active and role == UserRole.ADMIN.value):
+            other_admin = conn.execute(
+                "SELECT 1 FROM users WHERE role = 'ADMIN' AND is_active = 1 AND id != ? LIMIT 1;", (user_id,)
+            ).fetchone()
+            if other_admin is None:
+                raise ValueError("The last active administrator cannot be disabled or demoted.")
+
         conn.execute(
             """
             UPDATE users

@@ -54,13 +54,13 @@ def _resolve_problem(
         if file_path.exists():
             return problem_service.load_problem(file_path)
 
-    # Fallback to general problem loader
+    # Catalog lookup only: problem_id is client input and must never be opened as a file path
     try:
-        return problem_service.load_problem(problem_id)
-    except Exception as ex:
+        return problem_service.get_example_problem(problem_id)
+    except (KeyError, FileNotFoundError):
         raise HTTPException(
             status_code=404,
-            detail=f"Problem '{problem_id}' could not be resolved: {str(ex)}",
+            detail=f"Problem '{problem_id}' could not be resolved.",
         )
 
 

@@ -153,18 +153,38 @@ class ProjectService:
         """Persist a factory problem within a project (requires EDIT permission)."""
         ProjectService.verify_project_access(project_id, user, PermissionLevel.EDIT, conn)
 
-        prob_id = facility_data.get("id") or str(uuid.uuid4())
+        requested_id = facility_data.get("id") or str(uuid.uuid4())
+        # Problem ids come from the client (e.g. "FLP_INDUSTRIAL_10") but the column is globally
+        # unique. Never touch another project's row: fall back to an id derived from this project,
+        # which stays stable so saving again updates the same record.
+        derived_id = str(uuid.uuid5(uuid.NAMESPACE_URL, f"flodss:{project_id}:{requested_id}"))
+        has_derived = conn.execute(
+            "SELECT 1 FROM facility_problems WHERE id = ? AND project_id = ?;", (derived_id, project_id)
+        ).fetchone()
+        candidate_ids = [derived_id] if has_derived else [requested_id, derived_id, str(uuid.uuid4())]
         data_json = json.dumps(facility_data, sort_keys=True)
         prob_hash = hashlib.sha256(data_json.encode("utf-8")).hexdigest()
         now_str = _now_iso()
 
-        conn.execute(
-            """
-            INSERT OR REPLACE INTO facility_problems (id, project_id, name, problem_hash, facility_data, owner_user_id, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?);
-            """,
-            (prob_id, project_id, name.strip(), prob_hash, data_json, user.id, now_str, now_str),
-        )
+        for prob_id in candidate_ids:
+            cursor = conn.execute(
+                """
+                INSERT INTO facility_problems (id, project_id, name, problem_hash, facility_data, owner_user_id, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                ON CONFLICT(id) DO UPDATE SET
+                    name = excluded.name,
+                    problem_hash = excluded.problem_hash,
+                    facility_data = excluded.facility_data,
+                    updated_at = excluded.updated_at
+                WHERE facility_problems.project_id = excluded.project_id;
+                """,
+                (prob_id, project_id, name.strip(), prob_hash, data_json, user.id, now_str, now_str),
+            )
+            if cursor.rowcount > 0:
+                break
+        saved = conn.execute(
+            "SELECT owner_user_id, created_at FROM facility_problems WHERE id = ?;", (prob_id,)
+        ).fetchone()
         conn.commit()
 
         return ProblemRecord(
@@ -173,8 +193,8 @@ class ProjectService:
             name=name.strip(),
             problem_hash=prob_hash,
             facility_data=facility_data,
-            owner_user_id=user.id,
-            created_at=now_str,
+            owner_user_id=saved["owner_user_id"],
+            created_at=saved["created_at"],
             updated_at=now_str,
         )
 

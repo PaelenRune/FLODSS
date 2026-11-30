@@ -69,18 +69,32 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const refreshUser = useCallback(async () => {
     const currentToken = getAuthToken();
     if (currentToken) {
-      try {
-        const profile = await getMeApi();
-        setUser(profile);
-        setToken(currentToken);
-        await refreshProjects();
-        setIsLoading(false);
-        return;
-      } catch (e: any) {
-        console.warn('Session expired or invalid:', e.message);
-        setAuthToken(null);
-        setUser(null);
-        setToken(null);
+      // Only a 401/403 means the session is gone. Retry anything else (cold start, network)
+      // and keep the token: it is a guest's only way back to their own projects.
+      for (let attempt = 0; ; attempt++) {
+        try {
+          const profile = await getMeApi();
+          setUser(profile);
+          setToken(currentToken);
+          await refreshProjects();
+          setIsLoading(false);
+          return;
+        } catch (e: any) {
+          if (e.status === 401 || e.status === 403) {
+            console.warn('Session expired or invalid:', e.message);
+            setAuthToken(null);
+            setUser(null);
+            setToken(null);
+            break;
+          }
+          if (attempt >= 4) {
+            console.warn('Could not verify session, keeping it for the next visit:', e.message);
+            setError(e.message);
+            setIsLoading(false);
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 2000 * (attempt + 1)));
+        }
       }
     }
 

@@ -46,16 +46,47 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Enforce 10 MB maximum request payload size
+MAX_BODY_BYTES = 10 * 1024 * 1024
+BODY_TOO_LARGE = "Payload Too Large: Maximum allowed upload size is 10 MB."
+
+
+class StreamedBodyLimitMiddleware:
+    """Count received bytes, since chunked requests carry no Content-Length header to check."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        received = 0
+
+        async def limited_receive():
+            nonlocal received
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > MAX_BODY_BYTES:
+                    raise HTTPException(status_code=413, detail=BODY_TOO_LARGE)
+            return message
+
+        await self.app(scope, limited_receive, send)
+
+
+app.add_middleware(StreamedBodyLimitMiddleware)
+
+
+# Reject declared payloads over 10 MB before reading them
 @app.middleware("http")
 async def limit_upload_size(request: Request, call_next):
     content_length = request.headers.get("content-length")
     if content_length:
         try:
-            if int(content_length) > 10 * 1024 * 1024:
+            if int(content_length) > MAX_BODY_BYTES:
                 return JSONResponse(
                     status_code=413,
-                    content={"detail": "Payload Too Large: Maximum allowed upload size is 10 MB."},
+                    content={"detail": BODY_TOO_LARGE},
                 )
         except ValueError:
             pass

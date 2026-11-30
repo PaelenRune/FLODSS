@@ -728,7 +728,7 @@ export async function logoutApi(): Promise<void> {
 export async function getMeApi(): Promise<UserProfile> {
   const res = await authFetch(`${API_BASE}/auth/me`);
   if (!res.ok) {
-    throw new Error(`Failed to load user profile (HTTP ${res.status})`);
+    throw Object.assign(new Error(`Failed to load user profile (HTTP ${res.status})`), { status: res.status });
   }
   return res.json();
 }

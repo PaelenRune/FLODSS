@@ -1,6 +1,7 @@
 """API endpoints for layout representation, geometric validation, and conversion."""
 
 import json
+import math
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 from fastapi import APIRouter, HTTPException, status
@@ -24,6 +25,9 @@ from app.services.layout_normalizer import normalize_layout, generate_layout_sig
 
 
 router = APIRouter(prefix="/layouts", tags=["layouts"])
+
+# Upper bound on grid cells per conversion, so a tiny cell_size cannot exhaust server memory
+MAX_GRID_CELLS = 250_000
 
 DATA_EXAMPLES_DIR = Path(__file__).resolve().parent.parent.parent.parent.parent / "data" / "examples"
 
@@ -174,8 +178,14 @@ def convert_continuous_to_grid(request: ConvertContinuousToGridRequest) -> Conve
     """Convert continuous rectangular placements into discrete grid occupancy."""
     try:
         cont_layout = ContinuousLayout.model_validate(request.layout)
-        converter = ContinuousToGridConverter(cell_size=request.cell_size)
-        return converter.convert(cont_layout)
+        columns = math.ceil(cont_layout.facility_width / request.cell_size)
+        rows = math.ceil(cont_layout.facility_height / request.cell_size)
+        if rows * columns > MAX_GRID_CELLS:
+            raise ValueError(
+                f"cell_size {request.cell_size} needs {rows * columns} grid cells; the limit is {MAX_GRID_CELLS}."
+            )
+        # convert() is a classmethod, so the size must be passed explicitly or the 5.0 default is used
+        return ContinuousToGridConverter.convert(cont_layout, cell_size=request.cell_size)
     except Exception as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
