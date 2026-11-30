@@ -21,6 +21,7 @@ class Settings(BaseModel):
     PROJECT_NAME: str = "Facility Layout Optimization & Decision Support System"
     VERSION: str = "1.0.0-rc.1"
     API_V1_PREFIX: str = "/api"
+    ENVIRONMENT: str = Field(default_factory=lambda: os.getenv("ENVIRONMENT", "development").strip().lower())
     DEBUG: bool = Field(default_factory=lambda: os.getenv("DEBUG", "false").lower() in ("true", "1"))
     
     # Static Directory for Single-Origin Deployment
@@ -144,6 +145,11 @@ class Settings(BaseModel):
     DEFAULT_ADMIN_EMAIL: str = Field(default_factory=lambda: os.getenv("DEFAULT_ADMIN_EMAIL", "admin@flodss.local"))
     DEFAULT_ADMIN_PASSWORD: str = Field(default_factory=lambda: os.getenv("DEFAULT_ADMIN_PASSWORD", "FlodssAdmin2026!"))
     DEFAULT_ADMIN_NAME: str = Field(default_factory=lambda: os.getenv("DEFAULT_ADMIN_NAME", "Lead Research Administrator"))
+
+    @property
+    def is_production(self) -> bool:
+        """True when running as a public production deployment (ENVIRONMENT=production)."""
+        return self.ENVIRONMENT == "production"
 
     @property
     def is_default_admin_password_used(self) -> bool:

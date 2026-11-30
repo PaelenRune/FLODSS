@@ -33,28 +33,88 @@ def test_demo_login_issues_usable_session(tmp_path, monkeypatch):
             assert response.json()['session_token']
             profile = client.get(f'{settings.API_V1_PREFIX}/auth/me')
             assert profile.status_code == 200
-            assert profile.json()['email'] == 'guest@flodss.local'
+            assert re.fullmatch(r'guest-[0-9a-f]{12}@flodss\.local', profile.json()['email'])
 
 
-def test_concurrent_first_demo_logins(tmp_path, monkeypatch):
-    monkeypatch.setattr(db_manager, '_custom_db_path', str(tmp_path / 'concurrent-demo.db'))
+def test_demo_logins_get_isolated_guest_accounts(tmp_path, monkeypatch):
+    """Each visitor gets a private guest: no shared projects and no shared concurrency quota."""
+    monkeypatch.setattr(db_manager, '_custom_db_path', str(tmp_path / 'isolated-demo.db'))
     monkeypatch.setattr(db_manager, '_migrated', False)
-    with TestClient(app, raise_server_exceptions=False) as client:
-        barrier = Barrier(2)
-        original_hash = auth_service.hash_password
+    app.dependency_overrides.pop(get_current_user, None)
+    with TestClient(app) as client:
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            responses = list(pool.map(lambda _: client.post(f'{settings.API_V1_PREFIX}/auth/demo-login'), range(3)))
+        assert [r.status_code for r in responses] == [200, 200, 200]
+        user_ids = {r.json()['user']['id'] for r in responses}
+        assert len(user_ids) == 3
+        project_ids = set()
+        for r in responses:
+            projects = client.get(
+                f'{settings.API_V1_PREFIX}/projects',
+                headers={'Authorization': f"Bearer {r.json()['session_token']}"},
+            ).json()
+            assert len(projects) == 1
+            project_ids.add(projects[0]['id'])
+        assert len(project_ids) == 3
 
-        def simultaneous_hash(password):
-            barrier.wait(timeout=10)
-            return original_hash(password)
 
-        monkeypatch.setattr(auth_service, 'hash_password', simultaneous_hash)
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            responses = list(pool.map(lambda _: client.post(f'{settings.API_V1_PREFIX}/auth/demo-login'), range(2)))
-        assert [response.status_code for response in responses] == [200, 200]
-        assert responses[0].json()['user']['id'] == responses[1].json()['user']['id']
+def test_expired_guest_accounts_are_purged(tmp_path, monkeypatch):
+    monkeypatch.setattr(db_manager, '_custom_db_path', str(tmp_path / 'purge-demo.db'))
+    monkeypatch.setattr(db_manager, '_migrated', False)
+    with TestClient(app) as client:
+        old = client.post(f'{settings.API_V1_PREFIX}/auth/demo-login').json()['user']['id']
         with db_manager.get_connection() as conn:
-            count = conn.execute('SELECT COUNT(*) FROM research_projects WHERE owner_user_id = ?', (responses[0].json()['user']['id'],)).fetchone()[0]
-            assert count == 1
+            conn.execute("UPDATE users SET created_at = '2000-01-01T00:00:00+00:00' WHERE id = ?", (old,))
+            conn.execute("UPDATE sessions SET expires_at = '2000-01-02T00:00:00+00:00' WHERE user_id = ?", (old,))
+            conn.commit()
+        fresh = client.post(f'{settings.API_V1_PREFIX}/auth/demo-login').json()['user']['id']
+        with db_manager.get_connection() as conn:
+            assert conn.execute('SELECT COUNT(*) FROM users WHERE id = ?', (old,)).fetchone()[0] == 0
+            assert conn.execute('SELECT COUNT(*) FROM research_projects WHERE owner_user_id = ?', (old,)).fetchone()[0] == 0
+            assert conn.execute('SELECT COUNT(*) FROM users WHERE id = ?', (fresh,)).fetchone()[0] == 1
+
+
+def test_tokenless_requests_do_not_create_sessions(tmp_path, monkeypatch):
+    monkeypatch.setattr(db_manager, '_custom_db_path', str(tmp_path / 'anon.db'))
+    monkeypatch.setattr(db_manager, '_migrated', False)
+    monkeypatch.setattr(settings, 'AUTH_ENFORCED', False)
+    app.dependency_overrides.pop(get_current_user, None)
+    with TestClient(app) as client:
+        for _ in range(10):
+            assert client.get(f'{settings.API_V1_PREFIX}/problems/examples').status_code == 200
+        with db_manager.get_connection() as conn:
+            assert conn.execute('SELECT COUNT(*) FROM sessions').fetchone()[0] == 0
+            assert conn.execute("SELECT COUNT(*) FROM users WHERE email = 'guest@flodss.local'").fetchone()[0] == 1
+
+
+def test_production_refuses_published_default_admin_password(tmp_path, monkeypatch):
+    monkeypatch.setattr(db_manager, '_custom_db_path', str(tmp_path / 'prod-admin.db'))
+    monkeypatch.setattr(db_manager, '_migrated', False)
+    monkeypatch.setattr(settings, 'ENVIRONMENT', 'production')
+    monkeypatch.setattr(settings, 'DEFAULT_ADMIN_PASSWORD', 'FlodssAdmin2026!')
+    with TestClient(app) as client:
+        response = client.post(
+            f'{settings.API_V1_PREFIX}/auth/login',
+            json={'email': settings.DEFAULT_ADMIN_EMAIL, 'password': 'FlodssAdmin2026!'},
+        )
+        assert response.status_code == 401
+
+
+def test_production_rotates_existing_default_admin_to_configured_password(tmp_path, monkeypatch):
+    monkeypatch.setattr(db_manager, '_custom_db_path', str(tmp_path / 'prod-rotate.db'))
+    monkeypatch.setattr(db_manager, '_migrated', False)
+    monkeypatch.setattr(settings, 'DEFAULT_ADMIN_PASSWORD', 'FlodssAdmin2026!')
+    with TestClient(app):
+        pass  # development start seeds the admin with the published default
+    monkeypatch.setattr(settings, 'ENVIRONMENT', 'production')
+    monkeypatch.setattr(settings, 'DEFAULT_ADMIN_PASSWORD', 'A-strong-unique-Passw0rd!')
+    with TestClient(app) as client:
+        login = lambda pw: client.post(
+            f'{settings.API_V1_PREFIX}/auth/login',
+            json={'email': settings.DEFAULT_ADMIN_EMAIL, 'password': pw},
+        )
+        assert login('FlodssAdmin2026!').status_code == 401
+        assert login('A-strong-unique-Passw0rd!').status_code == 200
 
 
 @pytest.mark.skipif(not (FRONTEND_DIST / 'index.html').exists(), reason='Build frontend before production SPA smoke test')

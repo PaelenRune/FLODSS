@@ -14,3 +14,11 @@ services:
         value: "false"
       - key: AI_ENABLED
         value: "false"
+      # Strong admin password, entered in the Render dashboard (never committed).
+      # Without it, production refuses the published default and admin password login stays disabled.
+      - key: DEFAULT_ADMIN_PASSWORD
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: AI_CONSENT_SECRET
+        generateValue: true

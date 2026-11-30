@@ -28,7 +28,7 @@ async def lifespan(app: FastAPI):
     db_manager.run_migrations()
     with db_manager.get_connection() as conn:
         AuthService.ensure_admin_user(conn)
-    if settings.is_perimeter_enforced and settings.is_default_admin_password_used:
+    if (settings.is_perimeter_enforced or settings.is_production) and settings.is_default_admin_password_used:
         logger.warning(
             "SECURITY ADVISORY: Default administrator password is currently configured! "
             "Execute 'python scripts/rotate_admin_credentials.py' to assign a secure random password."

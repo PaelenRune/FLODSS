@@ -1,6 +1,6 @@
 {
-  "run_id": "bench_20261014_060439",
-  "timestamp": "2026-10-14T06:04:39.374228+00:00",
+  "run_id": "bench_20261125_114323",
+  "timestamp": "2026-11-25T11:43:23.545925+00:00",
   "config": {
     "problem_ids": [
       "FLP_ACADEMIC_4"
@@ -36,7 +36,7 @@
       "flow_distance": 1400.0,
       "relationship_satisfaction": 21.41,
       "constraint_violations": 0,
-      "runtime_seconds": 0.00244,
+      "runtime_seconds": 0.00691,
       "notes": "Deterministic construction"
     },
     {
@@ -49,7 +49,7 @@
       "flow_distance": null,
       "relationship_satisfaction": null,
       "constraint_violations": 0,
-      "runtime_seconds": 0.0015,
+      "runtime_seconds": 0.0042,
       "notes": "Best feasible of 2 trials (Feasibility: 100.0%)"
     },
     {
@@ -62,7 +62,7 @@
       "flow_distance": null,
       "relationship_satisfaction": null,
       "constraint_violations": 0,
-      "runtime_seconds": 0.00222,
+      "runtime_seconds": 0.00536,
       "notes": "Init MHC: 1400.00 -> Final: 900.00 (-35.7%)"
     },
     {
@@ -75,7 +75,7 @@
       "flow_distance": null,
       "relationship_satisfaction": null,
       "constraint_violations": 0,
-      "runtime_seconds": 0.00089,
+      "runtime_seconds": 0.00224,
       "notes": "Init MHC: 900.00 -> Final: 900.00 (-0.0%)"
     }
   ],
@@ -96,8 +96,8 @@
       "sample_size_mhc": 2,
       "sample_description": "Computed over 2 feasible & complete candidates out of 2 generated trials.",
       "best_feasible_signature": "227706ab5fa36a7f284b7401e803d095b136a008baa6aa699881b8d3fd2f1e53",
-      "mean_runtime_seconds": 0.00076,
-      "total_runtime_seconds": 0.0015
+      "mean_runtime_seconds": 0.0021,
+      "total_runtime_seconds": 0.0042
     }
   },
   "aldep_candidates": [
@@ -117,7 +117,7 @@
       "mhc": 1200.0,
       "flow_distance": 1200.0,
       "relationship_satisfaction": 19.53,
-      "execution_time_seconds": 0.00076,
+      "execution_time_seconds": 0.0021,
       "failure_reason": null
     },
     {
@@ -136,7 +136,7 @@
       "mhc": 900.0,
       "flow_distance": 900.0,
       "relationship_satisfaction": 20.11,
-      "execution_time_seconds": 0.00076,
+      "execution_time_seconds": 0.0021,
       "failure_reason": null
     }
   ],
@@ -156,7 +156,7 @@
       "termination_reason": "SUCCESS_COMPLETE",
       "failure_diagnostics": null,
       "layout_signature": "5e5a066381bdcdc7e94f162ccdb2b11ec76fdf2d17d4ec0379b96f7d6549e8b6",
-      "runtime_seconds": 0.00244
+      "runtime_seconds": 0.00691
     }
   ],
   "craft_records": [
@@ -171,7 +171,7 @@
       "termination_reason": "NO_IMPROVING_SWAP",
       "initial_layout_signature": "5e5a066381bdcdc7e94f162ccdb2b11ec76fdf2d17d4ec0379b96f7d6549e8b6",
       "final_layout_signature": "d41e8115145bbcde9c9bade72031de6a648af2a96661ec13a7c7a3625b13f2c8",
-      "runtime_seconds": 0.00222
+      "runtime_seconds": 0.00536
     },
     {
       "problem_id": "FLP_ACADEMIC_4",
@@ -184,7 +184,7 @@
       "termination_reason": "NO_IMPROVING_SWAP",
       "initial_layout_signature": "227706ab5fa36a7f284b7401e803d095b136a008baa6aa699881b8d3fd2f1e53",
       "final_layout_signature": "227706ab5fa36a7f284b7401e803d095b136a008baa6aa699881b8d3fd2f1e53",
-      "runtime_seconds": 0.00089
+      "runtime_seconds": 0.00224
     }
   ],
   "metadata": {

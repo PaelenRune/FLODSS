@@ -35,8 +35,8 @@ async def get_current_user(
     token = get_token_from_request(authorization, flodss_session)
     if not token:
         if not settings.AUTH_ENFORCED:
-            guest_data = AuthService.login_guest_user(conn)
-            return guest_data["user"]
+            # Anonymous access: reuse the shared guest without minting a session row per request.
+            return AuthService.get_shared_guest_user(conn)
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Authentication required. Please log in with a valid research session.",

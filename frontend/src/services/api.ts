@@ -90,6 +90,26 @@ export async function authFetch(url: string, init?: RequestInit): Promise<Respon
 
 const API_BASE = '/api';
 
+function currentUiLanguage(): 'tr' | 'en' {
+  try {
+    return localStorage.getItem('flodss_lang') === 'en' ? 'en' : 'tr';
+  } catch {
+    return 'tr';
+  }
+}
+
+/** Build an Error from a failed API response, translating server-busy (429) into the UI language. */
+function backendError(status: number, detail: unknown, fallback: string): Error {
+  if (status === 429) {
+    return new Error(
+      currentUiLanguage() === 'en'
+        ? 'The server is busy with other optimization runs (HTTP 429). Please wait a few seconds and try again.'
+        : 'Sunucu şu anda başka optimizasyon çalıştırmalarıyla meşgul (HTTP 429). Lütfen birkaç saniye bekleyip tekrar deneyin.'
+    );
+  }
+  return new Error(typeof detail === 'string' && detail ? detail : fallback);
+}
+
 /**
  * Fetch health status and system diagnostics from backend.
  */
@@ -330,7 +350,7 @@ export async function solveCORELAP(payload: CORELAPSolveRequest): Promise<CORELA
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
-    throw new Error(errorBody.detail || `CORELAP execution failed (HTTP ${response.status})`);
+    throw backendError(response.status, errorBody.detail, `CORELAP execution failed (HTTP ${response.status})`);
   }
 
   return response.json();
@@ -351,7 +371,7 @@ export async function solveCRAFT(payload: CRAFTSolveRequest): Promise<CRAFTSolve
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
-    throw new Error(errorBody.detail || `CRAFT execution failed (HTTP ${response.status})`);
+    throw backendError(response.status, errorBody.detail, `CRAFT execution failed (HTTP ${response.status})`);
   }
 
   return response.json();
@@ -372,7 +392,7 @@ export async function solveALDEP(payload: ALDEPSolveRequest): Promise<ALDEPSolve
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
-    throw new Error(errorBody.detail || `ALDEP execution failed (HTTP ${response.status})`);
+    throw backendError(response.status, errorBody.detail, `ALDEP execution failed (HTTP ${response.status})`);
   }
 
   return response.json();
@@ -397,7 +417,7 @@ export async function runBenchmark(payload?: BenchmarkRunRequest): Promise<Bench
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
-    throw new Error(errorBody.detail || `Benchmark run failed (HTTP ${response.status})`);
+    throw backendError(response.status, errorBody.detail, `Benchmark run failed (HTTP ${response.status})`);
   }
 
   return response.json();
@@ -415,7 +435,7 @@ export async function getLatestBenchmark(): Promise<BenchmarkResult> {
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
-    throw new Error(errorBody.detail || `Failed to fetch latest benchmark (HTTP ${response.status})`);
+    throw backendError(response.status, errorBody.detail, `Failed to fetch latest benchmark (HTTP ${response.status})`);
   }
 
   return response.json();
@@ -433,7 +453,7 @@ export async function getBenchmarkResult(runId: string): Promise<BenchmarkResult
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
-    throw new Error(errorBody.detail || `Benchmark run '${runId}' not found (HTTP ${response.status})`);
+    throw backendError(response.status, errorBody.detail, `Benchmark run '${runId}' not found (HTTP ${response.status})`);
   }
 
   return response.json();
@@ -456,7 +476,7 @@ export async function solveFeasibleGenerator(
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
-    throw new Error(errorBody.detail || `Feasible Generator execution failed (HTTP ${response.status})`);
+    throw backendError(response.status, errorBody.detail, `Feasible Generator execution failed (HTTP ${response.status})`);
   }
 
   return response.json();
@@ -479,7 +499,7 @@ export async function solveGeneticAlgorithm(
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
-    throw new Error(errorBody.detail || `Genetic Algorithm execution failed (HTTP ${response.status})`);
+    throw backendError(response.status, errorBody.detail, `Genetic Algorithm execution failed (HTTP ${response.status})`);
   }
 
   return response.json();
@@ -502,7 +522,7 @@ export async function fetchParetoAnalysis(
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
-    throw new Error(errorBody.detail || `Pareto analysis request failed (HTTP ${response.status})`);
+    throw backendError(response.status, errorBody.detail, `Pareto analysis request failed (HTTP ${response.status})`);
   }
 
   return response.json();
@@ -525,7 +545,7 @@ export async function analyzeStrategy(
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
-    throw new Error(errorBody.detail || `Strategy analysis failed (HTTP ${response.status})`);
+    throw backendError(response.status, errorBody.detail, `Strategy analysis failed (HTTP ${response.status})`);
   }
 
   return response.json();
@@ -548,7 +568,7 @@ export async function solveAdaptiveStrategy(
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
-    throw new Error(errorBody.detail || `Adaptive Strategy execution failed (HTTP ${response.status})`);
+    throw backendError(response.status, errorBody.detail, `Adaptive Strategy execution failed (HTTP ${response.status})`);
   }
 
   return response.json();
@@ -588,7 +608,7 @@ export async function previewAIPayload(
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
-    throw new Error(errorBody.detail || `Failed to generate AI preview (HTTP ${response.status})`);
+    throw backendError(response.status, errorBody.detail, `Failed to generate AI preview (HTTP ${response.status})`);
   }
 
   return response.json();
@@ -611,7 +631,7 @@ export async function explainLocal(
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
-    throw new Error(errorBody.detail || `Local explanation failed (HTTP ${response.status})`);
+    throw backendError(response.status, errorBody.detail, `Local explanation failed (HTTP ${response.status})`);
   }
 
   return response.json();
@@ -634,7 +654,7 @@ export async function grantAIConsent(
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
-    throw new Error(errorBody.detail || `Failed to grant AI consent (HTTP ${response.status})`);
+    throw backendError(response.status, errorBody.detail, `Failed to grant AI consent (HTTP ${response.status})`);
   }
 
   return response.json();
@@ -657,7 +677,7 @@ export async function explainGemini(
 
   if (!response.ok) {
     const errorBody = await response.json().catch(() => ({}));
-    throw new Error(errorBody.detail || `Gemini explanation failed (HTTP ${response.status})`);
+    throw backendError(response.status, errorBody.detail, `Gemini explanation failed (HTTP ${response.status})`);
   }
 
   return response.json();
@@ -676,7 +696,7 @@ export async function loginApi(req: { email: string; password: string }): Promis
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Login failed (HTTP ${res.status})`);
+    throw backendError(res.status, err.detail, `Login failed (HTTP ${res.status})`);
   }
   const data: LoginResponse = await res.json();
   setAuthToken(data.session_token);
@@ -690,7 +710,7 @@ export async function demoLoginApi(): Promise<LoginResponse> {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Demo login failed (HTTP ${res.status})`);
+    throw backendError(res.status, err.detail, `Demo login failed (HTTP ${res.status})`);
   }
   const data: LoginResponse = await res.json();
   setAuthToken(data.session_token);
@@ -732,7 +752,7 @@ export async function updateUserStatusApi(
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Failed to update user status (HTTP ${res.status})`);
+    throw backendError(res.status, err.detail, `Failed to update user status (HTTP ${res.status})`);
   }
   return res.json();
 }
@@ -749,7 +769,7 @@ export async function createInvitationApi(req: {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Failed to create invitation (HTTP ${res.status})`);
+    throw backendError(res.status, err.detail, `Failed to create invitation (HTTP ${res.status})`);
   }
   return res.json();
 }
@@ -768,7 +788,7 @@ export async function getInvitationByTokenApi(token: string): Promise<Invitation
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Invitation not found or expired (HTTP ${res.status})`);
+    throw backendError(res.status, err.detail, `Invitation not found or expired (HTTP ${res.status})`);
   }
   return res.json();
 }
@@ -785,7 +805,7 @@ export async function acceptInvitationApi(req: {
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Failed to accept invitation (HTTP ${res.status})`);
+    throw backendError(res.status, err.detail, `Failed to accept invitation (HTTP ${res.status})`);
   }
   const data: LoginResponse = await res.json();
   setAuthToken(data.session_token);
@@ -808,7 +828,7 @@ export async function createProjectApi(req: { name: string; description?: string
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Failed to create research project (HTTP ${res.status})`);
+    throw backendError(res.status, err.detail, `Failed to create research project (HTTP ${res.status})`);
   }
   return res.json();
 }
@@ -837,7 +857,7 @@ export async function saveProblemToProjectApi(projectId: string, problem: any): 
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Failed to save problem to project (HTTP ${res.status})`);
+    throw backendError(res.status, err.detail, `Failed to save problem to project (HTTP ${res.status})`);
   }
   return res.json();
 }
@@ -858,7 +878,7 @@ export async function saveExperimentApi(projectId: string, req: any): Promise<Op
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
-    throw new Error(err.detail || `Failed to save experiment run (HTTP ${res.status})`);
+    throw backendError(res.status, err.detail, `Failed to save experiment run (HTTP ${res.status})`);
   }
   return res.json();
 }

@@ -3,9 +3,10 @@
 import json
 from pathlib import Path
 from typing import Any, Dict, List, Optional
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from app.api.deps import get_job_slot
 from app.evaluation.config import EvaluationConfig
 from app.models.problem import FacilityLayoutProblem
 from app.optimization.pareto import (
@@ -65,7 +66,10 @@ def get_objectives():
 
 
 @router.post("/analyze", response_model=ParetoAnalysisResult, summary="Execute Pareto Frontier Analysis")
-def analyze_pareto(payload: ParetoAnalyzeRequest):
+def analyze_pareto(
+    payload: ParetoAnalyzeRequest,
+    _slot: Any = Depends(get_job_slot),
+):
     """Analyze a candidate layout portfolio, filter invalid designs, assign Pareto ranks, and generate recommendations."""
     # 1. Resolve problem
     if payload.problem:
@@ -184,7 +188,7 @@ def analyze_pareto(payload: ParetoAnalyzeRequest):
         try:
             ga_res = GeneticLayoutAlgorithm().solve_with_result(
                 problem,
-                config=GAConfig(population_size=12, generations=6, time_budget_seconds=2.0, random_seed=42),
+                config=GAConfig(population_size=12, generations=6, max_runtime_seconds=2.0, random_seed=42),
             )
             if ga_res.best_is_feasible and ga_res.best_layout:
                 portfolio.append({

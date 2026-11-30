@@ -1,6 +1,7 @@
 """Authentication, user governance, and security audit service."""
 
 import json
+import logging
 import sqlite3
 import uuid
 from datetime import datetime, timedelta, timezone
@@ -23,6 +24,17 @@ from app.models.auth import (
 )
 
 
+SHARED_GUEST_EMAIL = "guest@flodss.local"
+GUEST_VISITOR_EMAIL_LIKE = "guest-%@flodss.local"
+GUEST_FULL_NAME = "Misafir Araştırmacı (Demo)"
+# Not a valid PBKDF2 hash, so verify_password() can never accept any password for guest accounts.
+GUEST_PASSWORD_PLACEHOLDER = "!guest-account-no-password"
+PUBLISHED_DEFAULT_ADMIN_PASSWORD = "FlodssAdmin2026!"
+ADMIN_LOGIN_DISABLED_PLACEHOLDER = "!admin-login-disabled-set-DEFAULT_ADMIN_PASSWORD"
+
+logger = logging.getLogger(__name__)
+
+
 def _now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -32,11 +44,43 @@ class AuthService:
 
     @staticmethod
     def ensure_admin_user(conn: sqlite3.Connection):
-        """Seed initial administrator if no admin user exists."""
-        cursor = conn.execute("SELECT id FROM users WHERE role = 'ADMIN' LIMIT 1;")
-        if cursor.fetchone() is None:
+        """Seed initial administrator if no admin user exists.
+
+        In production a well-known default password (published in the repository) is never
+        usable: the seeded admin gets an unusable hash instead, and an existing admin still
+        on the published default is locked the same way until DEFAULT_ADMIN_PASSWORD is set.
+        """
+        block_default = settings.is_production and settings.is_default_admin_password_used
+        cursor = conn.execute("SELECT id, hashed_password FROM users WHERE role = 'ADMIN';")
+        admins = cursor.fetchall()
+        if admins and settings.is_production:
+            for admin in admins:
+                if verify_password(PUBLISHED_DEFAULT_ADMIN_PASSWORD, admin["hashed_password"]):
+                    replacement = (
+                        ADMIN_LOGIN_DISABLED_PLACEHOLDER
+                        if block_default
+                        else hash_password(settings.DEFAULT_ADMIN_PASSWORD)
+                    )
+                    conn.execute(
+                        "UPDATE users SET hashed_password = ?, updated_at = ? WHERE id = ?;",
+                        (replacement, _now_iso(), admin["id"]),
+                    )
+                    conn.commit()
+                    logger.warning(
+                        "SECURITY: Administrator account still used the published default password; "
+                        + ("password login disabled until DEFAULT_ADMIN_PASSWORD is set." if block_default
+                           else "replaced with the configured DEFAULT_ADMIN_PASSWORD.")
+                    )
+        if not admins:
             admin_id = str(uuid.uuid4())
-            hashed = hash_password(settings.DEFAULT_ADMIN_PASSWORD)
+            if block_default:
+                hashed = ADMIN_LOGIN_DISABLED_PLACEHOLDER
+                logger.warning(
+                    "SECURITY: DEFAULT_ADMIN_PASSWORD is unset or a published default in production; "
+                    "the seeded administrator cannot log in until a strong DEFAULT_ADMIN_PASSWORD is configured."
+                )
+            else:
+                hashed = hash_password(settings.DEFAULT_ADMIN_PASSWORD)
             now = _now_iso()
             conn.execute(
                 """
@@ -330,86 +374,121 @@ class AuthService:
         }
 
     @staticmethod
+    def _ensure_guest_project(user_id: str, now_str: str, conn: sqlite3.Connection) -> None:
+        """Give a guest account its own starter research project if it has none yet."""
+        conn.execute(
+            """
+            INSERT INTO research_projects (id, name, description, owner_user_id, is_archived, created_at, updated_at)
+            SELECT ?, ?, ?, ?, 0, ?, ?
+            WHERE NOT EXISTS (SELECT 1 FROM research_projects WHERE owner_user_id = ?);
+            """,
+            (
+                str(uuid.uuid4()),
+                "Pilot Demo Projesi",
+                "Misafir araştırmacı deneme ve tesis yerleşim optimizasyon çalışma alanı",
+                user_id,
+                now_str,
+                now_str,
+                user_id,
+            ),
+        )
+        conn.commit()
+
+    @staticmethod
+    def get_shared_guest_user(conn: sqlite3.Connection) -> User:
+        """Return the shared anonymous guest used for token-less requests when AUTH_ENFORCED is off.
+
+        Unlike login_guest_user this issues no session and writes no audit event, so anonymous
+        traffic (bots, health probes, scripts) cannot grow the sessions table on every request.
+        """
+        now_str = _now_iso()
+        conn.execute(
+            """
+            INSERT INTO users (id, email, hashed_password, full_name, role, is_active, allow_gemini, created_at, updated_at)
+            VALUES (?, ?, ?, ?, 'RESEARCHER', 1, 1, ?, ?)
+            ON CONFLICT(email) DO NOTHING;
+            """,
+            (str(uuid.uuid4()), SHARED_GUEST_EMAIL, GUEST_PASSWORD_PLACEHOLDER, GUEST_FULL_NAME, now_str, now_str),
+        )
+        conn.commit()
+        row = conn.execute(
+            """
+            SELECT id, email, full_name, role, is_active, allow_gemini, created_at, updated_at
+            FROM users WHERE email = ?;
+            """,
+            (SHARED_GUEST_EMAIL,),
+        ).fetchone()
+        if not row["is_active"]:
+            conn.execute("UPDATE users SET is_active = 1, updated_at = ? WHERE id = ?;", (now_str, row["id"]))
+            conn.commit()
+        AuthService._ensure_guest_project(row["id"], now_str, conn)
+        return User(
+            id=row["id"],
+            email=row["email"],
+            full_name=row["full_name"],
+            role=UserRole(row["role"]),
+            is_active=True,
+            allow_gemini=bool(row["allow_gemini"]),
+            created_at=row["created_at"],
+            updated_at=row["updated_at"],
+        )
+
+    @staticmethod
+    def purge_expired_guest_users(conn: sqlite3.Connection) -> int:
+        """Delete per-visitor guest accounts (and, via cascade, their projects and runs) once no live session remains."""
+        now_str = _now_iso()
+        cutoff = (datetime.now(timezone.utc) - timedelta(hours=settings.SESSION_EXPIRE_HOURS)).isoformat()
+        cur = conn.execute(
+            """
+            DELETE FROM users
+            WHERE email LIKE ?
+              AND created_at < ?
+              AND NOT EXISTS (
+                  SELECT 1 FROM sessions s
+                  WHERE s.user_id = users.id AND s.is_revoked = 0 AND s.expires_at > ?
+              );
+            """,
+            (GUEST_VISITOR_EMAIL_LIKE, cutoff, now_str),
+        )
+        conn.commit()
+        return cur.rowcount
+
+    @staticmethod
     def login_guest_user(
         conn: sqlite3.Connection,
         ip_address: Optional[str] = None,
         user_agent: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Create or retrieve a guest researcher account and issue a valid session."""
-        guest_email = "guest@flodss.local"
-        cursor = conn.execute(
-            """
-            SELECT id, email, full_name, role, is_active, allow_gemini, created_at
-            FROM users
-            WHERE email = ?;
-            """,
-            (guest_email,),
-        )
-        row = cursor.fetchone()
+        """Create a private guest researcher account for this visitor and issue a session.
+
+        Each demo login gets its own account so visitors neither share projects/experiments
+        nor share the per-user concurrent optimization quota. Guest accounts whose sessions
+        have all expired are purged opportunistically.
+        """
+        AuthService.purge_expired_guest_users(conn)
+
         now = datetime.now(timezone.utc)
         now_str = now.isoformat()
-
-        if row is None:
-            user_id = str(uuid.uuid4())
-            dummy_hash = hash_password(generate_secure_token(32))
-            full_name = "Misafir Araştırmacı (Demo)"
-            conn.execute(
-                """
-                INSERT INTO users (id, email, hashed_password, full_name, role, is_active, allow_gemini, created_at, updated_at)
-                VALUES (?, ?, ?, ?, 'RESEARCHER', 1, 1, ?, ?)
-                ON CONFLICT(email) DO NOTHING;
-                """,
-                (user_id, guest_email, dummy_hash, full_name, now_str, now_str),
-            )
-            conn.commit()
-            # Another first-time request may have provisioned the shared guest meanwhile.
-            # Always issue the session for the persisted account, not our speculative UUID.
-            row = conn.execute(
-                "SELECT id, email, full_name, role, is_active, allow_gemini, created_at FROM users WHERE email = ?;",
-                (guest_email,),
-            ).fetchone()
-        user_id = row["id"]
-        user_role = UserRole(row["role"])
-        full_name = row["full_name"]
-        allow_gemini = bool(row["allow_gemini"])
-        created_at = row["created_at"]
-        if not row["is_active"]:
-            conn.execute("UPDATE users SET is_active = 1, updated_at = ? WHERE id = ?;", (now_str, user_id))
-            conn.commit()
-
-        # Ensure guest has at least one research project ready
-        proj_cur = conn.execute("SELECT id FROM research_projects WHERE owner_user_id = ? LIMIT 1;", (user_id,))
-        if proj_cur.fetchone() is None:
-            proj_id = str(uuid.uuid4())
-            conn.execute(
-                """
-                INSERT INTO research_projects (id, name, description, owner_user_id, is_archived, created_at, updated_at)
-                SELECT ?, ?, ?, ?, 0, ?, ?
-                WHERE NOT EXISTS (SELECT 1 FROM research_projects WHERE owner_user_id = ?);
-                """,
-                (
-                    proj_id,
-                    "Pilot Demo Projesi",
-                    "Misafir araştırmacı deneme ve tesis yerleşim optimizasyon çalışma alanı",
-                    user_id,
-                    now_str,
-                    now_str,
-                    user_id,
-                ),
-            )
-            conn.commit()
+        user_id = str(uuid.uuid4())
+        guest_email = f"guest-{uuid.uuid4().hex[:12]}@flodss.local"
+        conn.execute(
+            """
+            INSERT INTO users (id, email, hashed_password, full_name, role, is_active, allow_gemini, created_at, updated_at)
+            VALUES (?, ?, ?, ?, 'RESEARCHER', 1, 1, ?, ?);
+            """,
+            (user_id, guest_email, GUEST_PASSWORD_PLACEHOLDER, GUEST_FULL_NAME, now_str, now_str),
+        )
+        conn.commit()
+        AuthService._ensure_guest_project(user_id, now_str, conn)
 
         session_token = generate_secure_token(32)
-        token_hashed = hash_token(session_token)
-        session_id = str(uuid.uuid4())
         expires_at = (now + timedelta(hours=settings.SESSION_EXPIRE_HOURS)).isoformat()
-
         conn.execute(
             """
             INSERT INTO sessions (id, token_hash, user_id, created_at, expires_at, is_revoked, ip_address, user_agent)
             VALUES (?, ?, ?, ?, ?, 0, ?, ?);
             """,
-            (session_id, token_hashed, user_id, now_str, expires_at, ip_address, user_agent),
+            (str(uuid.uuid4()), hash_token(session_token), user_id, now_str, expires_at, ip_address, user_agent),
         )
         conn.commit()
 
@@ -423,11 +502,11 @@ class AuthService:
         user_obj = UserResponse(
             id=user_id,
             email=guest_email,
-            full_name=full_name,
-            role=user_role,
+            full_name=GUEST_FULL_NAME,
+            role=UserRole.RESEARCHER,
             is_active=True,
-            allow_gemini=allow_gemini,
-            created_at=created_at,
+            allow_gemini=True,
+            created_at=now_str,
         )
 
         return {

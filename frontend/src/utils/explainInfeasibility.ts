@@ -149,6 +149,13 @@ export function summarizeSolverError(
       'The solver stopped before finding a valid layout for this problem.'
     );
   }
+  // Server busy / concurrency limit: must be checked before the generic "capacity" density rule.
+  if (/HTTP 429|too many requests|concurrent job limit|capacity reached|meşgul|server is busy/i.test(msg)) {
+    return t(
+      'Sunucu şu anda başka optimizasyon çalıştırmalarıyla meşgul; birkaç saniye bekleyip tekrar deneyin.',
+      'The server is busy with other optimization runs; wait a few seconds and try again.'
+    );
+  }
   if (/overlap/i.test(msg)) {
     return t(
       'Başlangıç veya ara planda çakışan bölümler bulunduğu için algoritma iyileştirmeye geçemedi.',
