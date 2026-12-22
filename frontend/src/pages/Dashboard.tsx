@@ -48,7 +48,6 @@ import {
   evaluateLayout,
   validateLayout,
   solveGeneticAlgorithm,
-  solveFeasibleGenerator,
   solveCRAFT,
   solveCORELAP,
   solveALDEP,
@@ -419,29 +418,6 @@ export const Dashboard: React.FC = () => {
         } else {
           setQuickStatus(t('GA uygun yerleşim üretemedi', 'GA could not find a layout'));
         }
-      } else if (algo === 'feasible_generator') {
-        const res = await solveFeasibleGenerator({
-          problem_id: targetProblem.id,
-          problem: targetProblem,
-          config: { random_seed: 42, max_runtime_seconds: 10.0 },
-        });
-        const t1 = performance.now();
-        if (isStale()) return;
-        const layoutObj = res.result?.layout || res.continuous_layout;
-        if (layoutObj) {
-          handleSolutionGenerated(layoutObj, res.validation, res.evaluation, {
-            algorithm: 'Feasible Rectangular Generator (Guillotine)',
-            seed: 42,
-            duration_ms: t1 - t0,
-          }, targetProblem);
-          setQuickStatus(
-            res.result?.feasible
-              ? t(`Uygun yerleşim üretildi (${Math.round(t1 - t0)} ms)`, `Feasible layout generated (${Math.round(t1 - t0)} ms)`)
-              : t('Kısmi sonuç (uygunluk doğrulanmadı)', 'Partial result (infeasible)')
-          );
-        } else {
-          setQuickStatus(t('Uygun yerleşim üretilemedi', 'Could not generate feasible layout'));
-        }
       } else if (algo === 'craft') {
         const matchingLayout = !problemOverride && layout && (!layout.problem_id || layout.problem_id === targetProblem.id)
           ? layout
@@ -562,7 +538,7 @@ export const Dashboard: React.FC = () => {
     { id: 'problem', label: t('1. Problem Tanımı', '1. Problem Editor'), icon: <Sliders size={16} /> },
     { id: 'matrices', label: t('2. Akış ve REL Matrisleri', '2. Flow & REL'), icon: <Grid size={16} /> },
     { id: 'constraints', label: t('3. Kısıtlar', '3. Constraints'), icon: <ShieldAlert size={16} /> },
-    { id: 'solvers', label: t('4. Optimizasyon', '4. Optimization'), icon: <Play size={16} />, badge: t('5 Çözücü', '5 Solvers') },
+    { id: 'solvers', label: t('4. Optimizasyon', '4. Optimization'), icon: <Play size={16} />, badge: t('4 Çözücü', '4 Solvers') },
     { id: 'layout', label: t('5. Yerleşimi Düzenle', '5. Edit Layout'), icon: <Maximize2 size={16} />, badge: layout ? t('Aktif', 'Active') : undefined },
     { id: 'pareto', label: t('6. Pareto ve Ödünleşimler', '6. Pareto & Trade-offs'), icon: <TrendingUp size={16} /> },
     { id: 'export', label: t('7. Dışa Aktarım', '7. Export Center'), icon: <Package size={16} />, badge: 'v1.0' },

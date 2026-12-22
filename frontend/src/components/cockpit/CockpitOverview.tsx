@@ -12,7 +12,7 @@ import { useCockpitScenarios, type CockpitScenarios } from './liveScenarios';
 import { useLanguage } from '../../context/LanguageContext';
 import './cockpit.css';
 
-export type QuickSolverId = 'craft' | 'corelap' | 'aldep' | 'feasible_generator' | 'ga';
+export type QuickSolverId = 'craft' | 'corelap' | 'aldep' | 'ga';
 
 interface Props {
   onOpenWorkspace: () => void;
@@ -284,7 +284,6 @@ export function CockpitOverview({
                 onChange={e => setQuickAlgo(e.target.value as QuickSolverId)}
               >
                 <option value="ga">{t('Genetik Algoritma (GA)', 'Genetic Algorithm (GA)')}</option>
-                <option value="feasible_generator">{t('Uygun Yerleşim Üretici', 'Feasible Generator')}</option>
                 <option value="craft">{t('CRAFT (Mevcut İyileştirme)', 'CRAFT Improvement')}</option>
                 <option value="corelap">{t('CORELAP (İlişki Temelli)', 'CORELAP Construction')}</option>
                 <option value="aldep">{t('ALDEP (Şerit Yerleşimi)', 'ALDEP Construction')}</option>

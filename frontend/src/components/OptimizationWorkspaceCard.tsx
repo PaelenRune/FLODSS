@@ -7,7 +7,6 @@ import {
 } from '../types/api';
 import {
   solveGeneticAlgorithm,
-  solveFeasibleGenerator,
   solveCRAFT,
   solveCORELAP,
   solveALDEP,
@@ -31,7 +30,7 @@ interface OptimizationWorkspaceCardProps {
   onNavigateToPareto: () => void;
 }
 
-type AlgorithmType = 'ga' | 'craft' | 'feasible_generator' | 'corelap' | 'aldep';
+type AlgorithmType = 'ga' | 'craft' | 'corelap' | 'aldep';
 
 type BatchStatus = 'idle' | 'waiting' | 'running' | 'done' | 'error';
 
@@ -59,7 +58,6 @@ interface BatchSolverRow {
 }
 
 const BATCH_ORDER: Array<{ algoId: AlgorithmType; labelTr: string; labelEn: string }> = [
-  { algoId: 'feasible_generator', labelTr: 'Uygun Yerleşim Üretici', labelEn: 'Feasible Generator' },
   { algoId: 'ga', labelTr: 'Genetik Algoritma (GA)', labelEn: 'Genetic Algorithm (GA)' },
   { algoId: 'corelap', labelTr: 'CORELAP', labelEn: 'CORELAP' },
   { algoId: 'aldep', labelTr: 'ALDEP', labelEn: 'ALDEP' },
@@ -149,29 +147,6 @@ const ALGORITHM_DETAILS: Record<AlgorithmType, AlgorithmInfo> = {
     assumptionsAndLimitationsEn: [
       'Does not guarantee global mathematical optimality (Facility Layout is strongly NP-hard).',
       'Evaluation budget scales linearly with population_size × generations.',
-    ],
-  },
-  feasible_generator: {
-    name: 'Feasible Rectangular Generator (Guillotine)',
-    categoryTr: 'Deterministik Kurucu Paketleme',
-    categoryEn: 'Deterministic Constructive Packing',
-    descriptionTr: 'Giyotin Sıra Paketleme ve MaxRects yaklaşımlarıyla ham problem girdilerinden çakışmasız (uygun) dikdörtgen başlangıç yerleşimi üretir.',
-    descriptionEn: 'Guillotine Row Packing constructive search establishing non-overlapping rectangular baselines from raw problem inputs.',
-    supportedConditionsTr: [
-      'Çok hızlı (<150 ms) deterministik uygun başlangıç yerleşimi üretimi.',
-      'Esnek En-Boy Oranı sınırlarına sahip orta-yüksek yoğunluklu tesislerde idealdir.',
-    ],
-    supportedConditionsEn: [
-      'Blazingly fast (<150 ms) deterministic baseline construction.',
-      'Works best on moderate-to-high density facilities with flexible aspect ratios.',
-    ],
-    assumptionsAndLimitationsTr: [
-      'Tek geçişli kurucu paketleme; geri izleme içermez.',
-      'Aşırı yüksek dolulukta (>=%90) veya ayrılmış yasaklı bölgelerle bölünmüş tesislerde başarısız olabilir.',
-    ],
-    assumptionsAndLimitationsEn: [
-      'Single-pass constructive search without recursive backtracking.',
-      'Fails on extreme density (>=90%) or facilities bisected by reserved exclusion zones.',
     ],
   },
   craft: {
@@ -359,46 +334,6 @@ export const OptimizationWorkspaceCard: React.FC<OptimizationWorkspaceCardProps>
           });
           setExecutionStatus(t('Başarılı: Feasible Çözüm Bulundu', 'Success: Feasible Solution Found'));
         }
-      } else if (selectedAlgo === 'feasible_generator') {
-        const res = await solveFeasibleGenerator({
-          problem_id: problem.id,
-          problem: problem,
-          config: {
-            random_seed: randomSeed,
-            max_runtime_seconds: timeBudget,
-          },
-        });
-        const t1 = performance.now();
-        setElapsedMs(Math.round(t1 - t0));
-
-        const layoutObj = res.result?.layout || res.continuous_layout;
-        if (!res.result?.feasible || !layoutObj) {
-          setFailureNotice({
-            reason: res.result?.termination_reason || t('Guillotine Row Packing tüm departmanları Aspect Ratio sınırları içinde sığdıramadı.', 'Guillotine Row Packing could not fit all departments within aspect bounds.'),
-            partial: false,
-            fallback: t('Recursive Slicing kullanan Genetik Algoritma (GA) moduna geçin.', 'Switch to Genetic Algorithm (GA) which uses recursive slicing.'),
-          });
-          setExecutionStatus(t('Constructive Arama Başarısız', 'Constructive Search Failed'));
-        } else {
-          const mhcVal = res.evaluation?.material_handling_cost ?? res.evaluation?.objective_values?.material_handling_cost;
-          const relVal = res.evaluation?.relationship_satisfaction_percentage ?? res.evaluation?.objective_values?.relationship_satisfaction;
-          const softVal = res.evaluation?.soft_penalty ?? res.evaluation?.soft_constraint_penalty ?? res.evaluation?.total_constraint_penalty;
-
-          setLastResultMetrics({
-            is_feasible: true,
-            mhc: mhcVal,
-            rel: relVal,
-            soft_penalty: softVal,
-            algorithm: 'Feasible Rectangular Generator (Guillotine)',
-            evaluations: 1,
-          });
-          onSolutionGenerated(layoutObj, res.validation, res.evaluation, {
-            algorithm: 'Feasible Rectangular Generator (Guillotine)',
-            seed: randomSeed,
-            duration_ms: t1 - t0,
-          });
-          setExecutionStatus(t('Başarılı: Feasible Yerleşim Üretildi', 'Success: Feasible Layout Generated'));
-        }
       } else if (selectedAlgo === 'craft') {
         const res = await solveCRAFT({
           problem_id: problem.id,
@@ -448,7 +383,7 @@ export const OptimizationWorkspaceCard: React.FC<OptimizationWorkspaceCardProps>
           setFailureNotice({
             reason: res.trace?.failure_reason || t('CORELAP sezgisel algoritması çakışmalı veya eksik yerleşim üretti.', 'CORELAP heuristic produced overlapping or incomplete placements.'),
             partial: res.trace?.placed_count > 0,
-            fallback: t('Garantili Feasible yerleşim için Feasible Generator, Genetic Algorithm veya Adaptive Mode kullanın.', 'Use Feasible Generator, Genetic Algorithm, or Adaptive Mode for guaranteed feasibility.'),
+            fallback: t('Garantili uygun yerleşim için Genetik Algoritma (GA) kullanın.', 'Use Genetic Algorithm (GA) for guaranteed feasibility.'),
           });
           setExecutionStatus(t('CORELAP: Uygun Olmayan Temel Yerleşim', 'CORELAP Infeasible Baseline'));
         } else {
@@ -629,25 +564,7 @@ export const OptimizationWorkspaceCard: React.FC<OptimizationWorkspaceCardProps>
       updateRow(item.algoId, { status: 'running' });
       const t0 = performance.now();
       try {
-        if (item.algoId === 'feasible_generator') {
-          const res = await solveFeasibleGenerator({
-            problem_id: runProblem.id,
-            problem: runProblem,
-            config: { random_seed: randomSeed, max_runtime_seconds: timeBudget },
-          });
-          const layoutObj = res.result?.layout || res.continuous_layout || null;
-          const patch = computeRowPatch(
-            item.algoId,
-            layoutObj,
-            res.validation || null,
-            res.evaluation || null,
-            Math.round(performance.now() - t0),
-            res.result?.feasible && res.validation?.is_valid !== false,
-            res.result?.termination_reason
-          );
-          bestSeed = pickBetterSeed(bestSeed, t(item.labelTr, item.labelEn), patch);
-          updateRow(item.algoId, patch);
-        } else if (item.algoId === 'ga') {
+        if (item.algoId === 'ga') {
           const res = await solveGeneticAlgorithm({
             problem_id: runProblem.id,
             problem: runProblem,
@@ -786,8 +703,8 @@ export const OptimizationWorkspaceCard: React.FC<OptimizationWorkspaceCardProps>
         </h2>
         <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: '0.25rem 0 0' }}>
           {t(
-            '5 Kayıtlı Çözücü (CORELAP, ALDEP, CRAFT, Feasible Generator ve odak metasezgisel Genetic Algorithm).',
-            '5 Registered Solvers (CORELAP, ALDEP, CRAFT, Feasible Generator, and flagship metaheuristic Genetic Algorithm).'
+            '4 Kayıtlı Çözücü (Odak yöntem Genetik Algoritma ve klasik yöntemler: CORELAP, ALDEP, CRAFT).',
+            '4 Registered Solvers (Flagship Genetic Algorithm and classical baselines: CORELAP, ALDEP, CRAFT).'
           )}
         </p>
         <div className="problem-context-banner">
@@ -814,8 +731,8 @@ export const OptimizationWorkspaceCard: React.FC<OptimizationWorkspaceCardProps>
             </h3>
             <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
               {t(
-                '5 yöntemi seçili problemde sırayla çalıştırır; ilk sütunda uygunluğu doğrular ve kısmi/uygun olmayan sonuçları açıkça ayırır.',
-                'Runs 5 solvers sequentially on the active problem, putting feasibility first and flagging partial/infeasible outputs.'
+                '4 yöntemi seçili problemde sırayla çalıştırır; ilk sütunda uygunluğu doğrular ve kısmi/uygun olmayan sonuçları açıkça ayırır.',
+                'Runs 4 solvers sequentially on the active problem, putting feasibility first and flagging partial/infeasible outputs.'
               )}
             </p>
           </div>
