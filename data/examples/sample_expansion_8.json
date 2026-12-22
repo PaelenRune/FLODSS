@@ -1,6 +1,6 @@
 {
   "id": "FLP_EXPANSION_8",
-  "name": "Industrial Facility Expansion (8 Departments)",
+  "name": "Problem 4 (8 Departments)",
   "facility": {
     "id": "FAC_EXPANSION_8",
     "name": "Phase 2 Expansion Plant",
@@ -244,8 +244,13 @@
     {
       "id": "C_HEAT_SAFETY",
       "type": "min_distance",
-      "involved_departments": ["DEP_HEAT", "DEP_FG"],
-      "parameters": {"distance": 25.0},
+      "involved_departments": [
+        "DEP_HEAT",
+        "DEP_FG"
+      ],
+      "parameters": {
+        "distance": 25.0
+      },
       "classification": "soft",
       "penalty": 5000.0,
       "description": "Thermal buffer requirement between heat treat and finished inventory"
@@ -253,8 +258,13 @@
     {
       "id": "C_QC_PROXIMITY",
       "type": "max_distance",
-      "involved_departments": ["DEP_QC", "DEP_SUB"],
-      "parameters": {"distance": 45.0},
+      "involved_departments": [
+        "DEP_QC",
+        "DEP_SUB"
+      ],
+      "parameters": {
+        "distance": 45.0
+      },
       "classification": "soft",
       "penalty": 500.0,
       "description": "Minimize transfer latency from inspection to sub-assembly"

@@ -116,17 +116,27 @@ const BENCHMARK_DEPT_NAME_TR: Record<string, string> = {
 };
 
 const BENCHMARK_TEXT_TR: Record<string, string> = {
-  // Problem names
-  'Academic Hand-Calculated Problem (4 Departments)': 'Akademik El Hesabı Problemi (4 Bölüm)',
-  'Industrial Facility Expansion (8 Departments)': 'Endüstriyel Tesis Genişletme (8 Bölüm)',
-  'E-Commerce Fulfillment & Logistics Hub (5 Departments)': 'E-Ticaret Sipariş Karşılama ve Lojistik Merkezi (5 Bölüm)',
-  'Medium Manufacturing & Assembly Facility (6 Departments)': 'Orta Ölçekli Üretim ve Montaj Tesisi (6 Bölüm)',
-  'Precision Machinery Manufacturing Plant (10 Departments)': 'Hassas Makine Üretim Tesisi (10 Bölüm)',
-  'Precision Machinery Manufacturing Plant': 'Hassas Makine Üretim Tesisi',
-  'Synthetic Constrained Plant with Spine Corridor & Fixed Dock (12 Departments)': 'Ana Koridor ve Sabit Rampalı Kısıtlı Tesis (12 Bölüm)',
-  'Synthetic High-Density Heavy Machinery Plant (15 Departments)': 'Yüksek Yoğunluklu Ağır Makine Tesisi (15 Bölüm)',
-  'Synthetic High-Density Advanced Manufacturing Complex (20 Departments)': 'Yüksek Yoğunluklu İleri Üretim Kompleksi (20 Bölüm)',
-  'Synthetic High-Throughput Electronics Logistics & Assembly Plant (15 Departments)': 'Yüksek Kapasiteli Elektronik Lojistik ve Montaj Tesisi (15 Bölüm)',
+  // Problem names (simplified Problem 1..9 with department count)
+  'Problem 1 (4 Departments)': 'Problem 1 (4 Bölüm)',
+  'Problem 2 (5 Departments)': 'Problem 2 (5 Bölüm)',
+  'Problem 3 (6 Departments)': 'Problem 3 (6 Bölüm)',
+  'Problem 4 (8 Departments)': 'Problem 4 (8 Bölüm)',
+  'Problem 5 (10 Departments)': 'Problem 5 (10 Bölüm)',
+  'Problem 6 (12 Departments)': 'Problem 6 (12 Bölüm)',
+  'Problem 7 (15 Departments)': 'Problem 7 (15 Bölüm)',
+  'Problem 8 (15 Departments)': 'Problem 8 (15 Bölüm)',
+  'Problem 9 (20 Departments)': 'Problem 9 (20 Bölüm)',
+  // Legacy aliases mapped to simplified names
+  'Academic Hand-Calculated Problem (4 Departments)': 'Problem 1 (4 Bölüm)',
+  'E-Commerce Fulfillment & Logistics Hub (5 Departments)': 'Problem 2 (5 Bölüm)',
+  'Medium Manufacturing & Assembly Facility (6 Departments)': 'Problem 3 (6 Bölüm)',
+  'Industrial Facility Expansion (8 Departments)': 'Problem 4 (8 Bölüm)',
+  'Precision Machinery Manufacturing Plant (10 Departments)': 'Problem 5 (10 Bölüm)',
+  'Precision Machinery Manufacturing Plant': 'Problem 5 (10 Bölüm)',
+  'Synthetic Constrained Plant with Spine Corridor & Fixed Dock (12 Departments)': 'Problem 6 (12 Bölüm)',
+  'Synthetic High-Density Heavy Machinery Plant (15 Departments)': 'Problem 7 (15 Bölüm)',
+  'Synthetic High-Throughput Electronics Logistics & Assembly Plant (15 Departments)': 'Problem 8 (15 Bölüm)',
+  'Synthetic High-Density Advanced Manufacturing Complex (20 Departments)': 'Problem 9 (20 Bölüm)',
 
   // Facility names
   'Test Plant': 'Test Tesisi',

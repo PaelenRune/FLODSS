@@ -1,6 +1,6 @@
 {
   "id": "FLP_LOGISTICS_5",
-  "name": "E-Commerce Fulfillment & Logistics Hub (5 Departments)",
+  "name": "Problem 2 (5 Departments)",
   "facility": {
     "id": "FAC_LOGISTICS_5",
     "name": "Rapid Fulfillment Center",
@@ -154,8 +154,13 @@
     {
       "id": "C_CROSS_DOCK_LINK",
       "type": "max_distance",
-      "involved_departments": ["DEP_INBOUND", "DEP_OUTBOUND"],
-      "parameters": {"distance": 70.0},
+      "involved_departments": [
+        "DEP_INBOUND",
+        "DEP_OUTBOUND"
+      ],
+      "parameters": {
+        "distance": 70.0
+      },
       "classification": "soft",
       "penalty": 1000.0,
       "description": "Cross-dock direct flow efficiency constraint"

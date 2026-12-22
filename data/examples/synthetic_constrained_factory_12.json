@@ -1,6 +1,6 @@
 {
   "id": "CONSTRAINED_FACTORY_12",
-  "name": "Synthetic Constrained Plant with Spine Corridor & Fixed Dock (12 Departments)",
+  "name": "Problem 6 (12 Departments)",
   "facility": {
     "id": "FAC_CONST_12",
     "name": "Constrained Industrial Facility",
