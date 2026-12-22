@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Factory, LayoutDashboard, PanelsTopLeft, Grid2X2, Workflow, Play, BarChart3, FileText, Settings, PanelLeftClose, PanelLeftOpen, Sliders, ShieldCheck, Sparkles, LogIn, Globe, Plus } from 'lucide-react';
+import { Factory, LayoutDashboard, PanelsTopLeft, Grid2X2, Workflow, BarChart3, FileText, Settings, PanelLeftClose, PanelLeftOpen, Sliders, ShieldCheck, Sparkles, LogIn, Globe, Plus } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 
 export function CockpitSidebar({ active, onNavigate, onNewProject, onLogin, online }: { active: string; onNavigate: (id: string) => void; onNewProject?: () => void; onLogin: () => void; online: boolean }) {
@@ -10,7 +10,6 @@ export function CockpitSidebar({ active, onNavigate, onNewProject, onLogin, onli
     { id: 'layout', label: t('Yerleşimi Düzenle', 'Edit layout'), icon: PanelsTopLeft },
     { id: 'matrices', label: t('Akış Matrisi', 'Flow matrix'), icon: Grid2X2 },
     { id: 'solvers', label: t('Optimizasyon', 'Optimization'), icon: Workflow },
-    { id: 'decision', label: t('Simülasyon ve Karar Destek', 'Simulation & guidance'), icon: Play },
     { id: 'pareto', label: t('Analitik / Pareto', 'Analytics / Pareto'), icon: BarChart3 },
     { id: 'export', label: t('Raporlar ve Dışa Aktarım', 'Reports & export'), icon: FileText },
   ];

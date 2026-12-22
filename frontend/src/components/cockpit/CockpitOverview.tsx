@@ -202,7 +202,6 @@ export function CockpitOverview({
     { id: 'solvers', label: t('Optimizasyon', 'Optimization') },
     { id: 'layout', label: t('Yerleşimi Düzenle', 'Edit Layout') },
     { id: 'pareto', label: t('Pareto', 'Pareto') },
-    { id: 'decision', label: t('Strateji / Kısıt', 'Strategy / Constraints') },
     { id: 'export', label: t('Dışa Aktar', 'Export') },
     { id: 'overview', label: t('Sistem', 'System') },
   ];

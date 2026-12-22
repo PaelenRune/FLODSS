@@ -366,7 +366,7 @@ export const ExportCenterCard: React.FC<ExportCenterCardProps> = ({
 
           <div style={{ padding: '0.6rem 0.8rem', borderRadius: '6px', backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-color)' }}>
             <span style={{ color: 'var(--text-secondary)', display: 'block', fontSize: '0.75rem' }}>{t('Kaynak Algoritma', 'Source Algorithm')}</span>
-            <span style={{ fontWeight: 600 }}>{executionInfo?.algorithm || layout?.metadata?.algorithm || 'Adaptive Strategy Engine'}</span>
+            <span style={{ fontWeight: 600 }}>{executionInfo?.algorithm || layout?.metadata?.algorithm || 'Genetic Algorithm (GA)'}</span>
           </div>
 
           <div style={{ padding: '0.6rem 0.8rem', borderRadius: '6px', backgroundColor: 'var(--bg-primary)', border: '1px solid var(--border-color)' }}>

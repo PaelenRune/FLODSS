@@ -9,7 +9,6 @@ import {
   TrendingUp,
   Package,
   Layers,
-  Sparkles,
 } from 'lucide-react';
 
 import { useHealthCheck } from '../hooks/useHealthCheck';
@@ -26,7 +25,6 @@ import { DecisionGuidanceBox } from '../components/DecisionGuidanceBox';
 import { LayoutViewerCard } from '../components/LayoutViewerCard';
 import { ParetoAnalysisCard } from '../components/ParetoAnalysisCard';
 import { AlgorithmComparisonCard } from '../components/AlgorithmComparisonCard';
-import { AdaptiveStrategyCard } from '../components/AdaptiveStrategyCard';
 import { ExportCenterCard } from '../components/ExportCenterCard';
 import { AlgorithmRunnerCard } from '../components/AlgorithmRunnerCard';
 import { LayoutEvaluationCard } from '../components/LayoutEvaluationCard';
@@ -74,7 +72,6 @@ type TabId =
   | 'solvers'
   | 'layout'
   | 'pareto'
-  | 'decision'
   | 'export';
 
 interface TabItem {
@@ -565,11 +562,10 @@ export const Dashboard: React.FC = () => {
     { id: 'problem', label: t('1. Problem Tanımı', '1. Problem Editor'), icon: <Sliders size={16} /> },
     { id: 'matrices', label: t('2. Akış ve REL Matrisleri', '2. Flow & REL'), icon: <Grid size={16} /> },
     { id: 'constraints', label: t('3. Kısıtlar', '3. Constraints'), icon: <ShieldAlert size={16} /> },
-    { id: 'solvers', label: t('4. Optimizasyon', '4. Optimization'), icon: <Play size={16} />, badge: t('6 Çözücü', '6 Solvers') },
+    { id: 'solvers', label: t('4. Optimizasyon', '4. Optimization'), icon: <Play size={16} />, badge: t('5 Çözücü', '5 Solvers') },
     { id: 'layout', label: t('5. Yerleşimi Düzenle', '5. Edit Layout'), icon: <Maximize2 size={16} />, badge: layout ? t('Aktif', 'Active') : undefined },
     { id: 'pareto', label: t('6. Pareto ve Ödünleşimler', '6. Pareto & Trade-offs'), icon: <TrendingUp size={16} /> },
-    { id: 'decision', label: t('7. Strateji ve Kısıt Analizi', '7. Strategy & Constraints'), icon: <Sparkles size={16} /> },
-    { id: 'export', label: t('8. Dışa Aktarım', '8. Export Center'), icon: <Package size={16} />, badge: 'v1.0' },
+    { id: 'export', label: t('7. Dışa Aktarım', '7. Export Center'), icon: <Package size={16} />, badge: 'v1.0' },
     { id: 'overview', label: t('Sistem Özeti', 'System Overview'), icon: <LayoutDashboard size={16} /> },
   ];
 
@@ -694,17 +690,6 @@ export const Dashboard: React.FC = () => {
           <div style={{ marginTop: '2rem' }}>
             <AlgorithmComparisonCard />
           </div>
-        </div>
-      );
-    }
-    if (tab === 'decision') {
-      return (
-        <div>
-          <AdaptiveStrategyCard
-            problem={problem}
-            currentLayout={activeEditorLayout}
-            evaluation={evaluation}
-          />
         </div>
       );
     }
@@ -1008,11 +993,6 @@ export const Dashboard: React.FC = () => {
               onSelectCandidate={handleSelectParetoCandidate}
             />
             <AlgorithmComparisonCard />
-            <AdaptiveStrategyCard
-              problem={problem}
-              currentLayout={layout}
-              evaluation={evaluation}
-            />
             <AlgorithmRunnerCard />
             <LayoutEvaluationCard />
             <ProblemDefinitionCard />

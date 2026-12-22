@@ -6,7 +6,6 @@ import {
   EvaluationReport,
 } from '../types/api';
 import {
-  solveAdaptiveStrategy,
   solveGeneticAlgorithm,
   solveFeasibleGenerator,
   solveCRAFT,
@@ -32,7 +31,7 @@ interface OptimizationWorkspaceCardProps {
   onNavigateToPareto: () => void;
 }
 
-type AlgorithmType = 'adaptive' | 'ga' | 'craft' | 'feasible_generator' | 'corelap' | 'aldep';
+type AlgorithmType = 'ga' | 'craft' | 'feasible_generator' | 'corelap' | 'aldep';
 
 type BatchStatus = 'idle' | 'waiting' | 'running' | 'done' | 'error';
 
@@ -64,7 +63,6 @@ const BATCH_ORDER: Array<{ algoId: AlgorithmType; labelTr: string; labelEn: stri
   { algoId: 'ga', labelTr: 'Genetik Algoritma (GA)', labelEn: 'Genetic Algorithm (GA)' },
   { algoId: 'corelap', labelTr: 'CORELAP', labelEn: 'CORELAP' },
   { algoId: 'aldep', labelTr: 'ALDEP', labelEn: 'ALDEP' },
-  { algoId: 'adaptive', labelTr: 'Adaptive Strategy Engine', labelEn: 'Adaptive Strategy Engine' },
   { algoId: 'craft', labelTr: 'CRAFT', labelEn: 'CRAFT' },
 ];
 
@@ -128,31 +126,6 @@ interface AlgorithmInfo {
 }
 
 const ALGORITHM_DETAILS: Record<AlgorithmType, AlgorithmInfo> = {
-  adaptive: {
-    name: 'Adaptive Strategy Engine v1',
-    categoryTr: 'Otonom Çoklu Yöntem Hattı',
-    categoryEn: 'Autonomous Multi-Method Pipeline',
-    descriptionTr: 'Problem parmak izini (Alan Kullanımı, En-Boy Oranı, Kesin/Esnek Kısıtlar) analiz ederek en uygun birincil ve yedek çözücü hattını çalıştırır.',
-    descriptionEn: 'Analyzes structural problem fingerprint (density, aspect ratios, constraints) and executes tailored primary and fallback pipelines.',
-    supportedConditionsTr: [
-      'Tüm tesis doluluk rejimlerini destekler (düşük, orta, yüksek >=%80 kullanım).',
-      'Sabit Konum, Ayrılmış Yasaklı Bölge ve sıkı En-Boy Oranı sınırlarını destekler.',
-      'Kurucu arama tıkanıklık yaşadığında otomatik olarak Metasezgisel (GA) moduna geçer.',
-    ],
-    supportedConditionsEn: [
-      'Handles all facility density regimes (low, moderate, high >=80%).',
-      'Supports fixed departments, reserved spine corridors, and tight aspect bounds.',
-      'Automatic fallback to metaheuristic when constructive search encounters dead-ends.',
-    ],
-    assumptionsAndLimitationsTr: [
-      'Zaman bütçesi dahilinde birden fazla algoritma çalıştırır.',
-      'Aday portföyü oluşturur ve çok amaçlı Pareto Baskınlık (Non-Dominated) sıralaması hesaplar.',
-    ],
-    assumptionsAndLimitationsEn: [
-      'Executes multiple algorithm evaluations within time budget.',
-      'Constructs candidate portfolio and computes multi-objective Pareto dominance.',
-    ],
-  },
   ga: {
     name: 'Genetic Algorithm v1 (Slicing Tree)',
     categoryTr: 'Stokastik Popülasyon Tabanlı Metasezgisel',
@@ -277,7 +250,7 @@ export const OptimizationWorkspaceCard: React.FC<OptimizationWorkspaceCardProps>
   onNavigateToPareto,
 }) => {
   const { lang, t } = useLanguage();
-  const [selectedAlgo, setSelectedAlgo] = useState<AlgorithmType>('adaptive');
+  const [selectedAlgo, setSelectedAlgo] = useState<AlgorithmType>('ga');
   const [randomSeed, setRandomSeed] = useState<number>(42);
   const [timeBudget, setTimeBudget] = useState<number>(10.0);
   const [populationSize, setPopulationSize] = useState<number>(30);
@@ -345,54 +318,7 @@ export const OptimizationWorkspaceCard: React.FC<OptimizationWorkspaceCardProps>
     const t0 = performance.now();
 
     try {
-      if (selectedAlgo === 'adaptive') {
-        const res = await solveAdaptiveStrategy({
-          problem_id: problem.id,
-          problem: problem,
-          config: {
-            random_seed: randomSeed,
-            max_total_runtime_seconds: timeBudget,
-            ga_population_size: populationSize,
-            ga_generations: maxGenerations,
-          },
-        });
-        const t1 = performance.now();
-        setElapsedMs(Math.round(t1 - t0));
-
-        const bestLayout = res.best_continuous_layout || (res.candidate_portfolio?.items?.find((it: any) => it.feasibility)?.solution as any)?.continuous_layout || null;
-        const totalCandidates = res.candidate_portfolio?.total_candidates_generated ?? res.candidate_portfolio?.items?.length ?? 0;
-        const isFeas = res.is_feasible ?? res.feasible_status;
-        const execStatus = res.execution_status || 'COMPLETED';
-        const valStatus = res.validation_status || (isFeas ? 'FEASIBLE' : 'INFEASIBLE');
-
-        if (!isFeas || !bestLayout) {
-          setFailureNotice({
-            reason: res.failure_reason || res.termination_reason || t('Adaptive Strategy geçerli (Feasible) bir yerleşim bulamadı.', 'Adaptive strategy could not find a feasible layout.'),
-            partial: totalCandidates > 0,
-            fallback: t('Zaman bütçesini artırmayı veya Problem Editöründe Aspect Ratio sınırlarını esnetmeyi deneyin.', 'Try increasing the time budget or relaxing aspect ratio bounds in Problem Editor.'),
-          });
-          setExecutionStatus(`${execStatus} (${valStatus})`);
-        } else {
-          const rec = res.final_recommendation || {};
-          setLastResultMetrics({
-            is_feasible: true,
-            mhc: rec.material_handling_cost,
-            rel: rec.relationship_satisfaction,
-            soft_penalty: rec.soft_penalty,
-            algorithm: res.selected_strategy?.name || 'Adaptive Pipeline',
-            evaluations: res.total_algorithm_calls,
-          });
-          onSolutionGenerated(bestLayout, res.best_validation || null, res.best_evaluation || null, {
-            algorithm: res.selected_strategy?.name,
-            seed: randomSeed,
-            duration_ms: t1 - t0,
-            termination_reason: res.termination_reason,
-            execution_status: execStatus,
-            validation_status: valStatus,
-          });
-          setExecutionStatus(t('Başarılı: Feasible Çözüm Bulundu', 'Success: Feasible Solution Found'));
-        }
-      } else if (selectedAlgo === 'ga') {
+      if (selectedAlgo === 'ga') {
         const res = await solveGeneticAlgorithm({
           problem_id: problem.id,
           problem: problem,
@@ -450,7 +376,7 @@ export const OptimizationWorkspaceCard: React.FC<OptimizationWorkspaceCardProps>
           setFailureNotice({
             reason: res.result?.termination_reason || t('Guillotine Row Packing tüm departmanları Aspect Ratio sınırları içinde sığdıramadı.', 'Guillotine Row Packing could not fit all departments within aspect bounds.'),
             partial: false,
-            fallback: t('Recursive Slicing kullanan Genetic Algorithm veya Adaptive Strategy moduna geçin.', 'Switch to Genetic Algorithm or Adaptive Mode which use recursive slicing.'),
+            fallback: t('Recursive Slicing kullanan Genetik Algoritma (GA) moduna geçin.', 'Switch to Genetic Algorithm (GA) which uses recursive slicing.'),
           });
           setExecutionStatus(t('Constructive Arama Başarısız', 'Constructive Search Failed'));
         } else {
@@ -561,7 +487,7 @@ export const OptimizationWorkspaceCard: React.FC<OptimizationWorkspaceCardProps>
           setFailureNotice({
             reason: `${infSummary.headline}: ${infSummary.reasons.join(' ')} ${infSummary.misleadingCostNote}`,
             partial: (res.continuous_layout ? Object.keys(res.continuous_layout.placements).length : 0) < problem.departments.length,
-            fallback: t('Gerçekçi ve kısıtlara uygun bir yerleşim için Genetik Algoritma veya Adaptive Strategy kullanın.', 'Use Genetic Algorithm or Adaptive Strategy for a valid buildable layout.'),
+            fallback: t('Gerçekçi ve kısıtlara uygun bir yerleşim için Genetik Algoritma (GA) kullanın.', 'Use Genetic Algorithm (GA) for a valid buildable layout.'),
           });
         }
         const mhcVal = res.evaluation?.material_handling_cost ?? res.evaluation?.objective_values?.material_handling_cost;
@@ -767,32 +693,6 @@ export const OptimizationWorkspaceCard: React.FC<OptimizationWorkspaceCardProps>
           );
           bestSeed = pickBetterSeed(bestSeed, t(item.labelTr, item.labelEn), patch);
           updateRow(item.algoId, patch);
-        } else if (item.algoId === 'adaptive') {
-          const res = await solveAdaptiveStrategy({
-            problem_id: runProblem.id,
-            problem: runProblem,
-            config: {
-              random_seed: randomSeed,
-              max_total_runtime_seconds: timeBudget,
-              ga_population_size: populationSize,
-              ga_generations: maxGenerations,
-            },
-          });
-          const bestLayout =
-            res.best_continuous_layout ||
-            (res.candidate_portfolio?.items?.find((it: any) => it.feasibility)?.solution as any)?.continuous_layout ||
-            null;
-          const patch = computeRowPatch(
-            item.algoId,
-            bestLayout,
-            res.best_validation || null,
-            res.best_evaluation || null,
-            Math.round(performance.now() - t0),
-            Boolean(res.is_feasible ?? res.feasible_status),
-            res.failure_reason || undefined
-          );
-          bestSeed = pickBetterSeed(bestSeed, t(item.labelTr, item.labelEn), patch);
-          updateRow(item.algoId, patch);
         } else if (item.algoId === 'craft') {
           const seedForCraft = bestSeed;
           const chosenSeed = seedForCraft?.layout ?? (currentLayout?.problem_id === runProblem.id ? currentLayout : null);
@@ -886,8 +786,8 @@ export const OptimizationWorkspaceCard: React.FC<OptimizationWorkspaceCardProps>
         </h2>
         <p style={{ fontSize: '0.85rem', color: 'var(--text-secondary)', margin: '0.25rem 0 0' }}>
           {t(
-            '5 Kayıtlı Temel Çözücü (CORELAP, ALDEP, CRAFT, Feasible Generator, Genetic Algorithm) + 1 Otonom Orkestrasyon Hattı (Adaptive Strategy Engine).',
-            '5 Registered Base Solvers (CORELAP, ALDEP, CRAFT, Feasible Generator, Genetic Algorithm) + 1 Autonomous Orchestration Pipeline (Adaptive Strategy Engine).'
+            '5 Kayıtlı Çözücü (CORELAP, ALDEP, CRAFT, Feasible Generator ve odak metasezgisel Genetic Algorithm).',
+            '5 Registered Solvers (CORELAP, ALDEP, CRAFT, Feasible Generator, and flagship metaheuristic Genetic Algorithm).'
           )}
         </p>
         <div className="problem-context-banner">
@@ -914,8 +814,8 @@ export const OptimizationWorkspaceCard: React.FC<OptimizationWorkspaceCardProps>
             </h3>
             <p style={{ margin: '0.2rem 0 0', fontSize: '0.8rem', color: 'var(--text-secondary)' }}>
               {t(
-                '6 yöntemi seçili problemde sırayla çalıştırır; ilk sütunda uygunluğu doğrular ve kısmi/uygun olmayan sonuçları açıkça ayırır.',
-                'Runs 6 solvers sequentially on the active problem, putting feasibility first and flagging partial/infeasible outputs.'
+                '5 yöntemi seçili problemde sırayla çalıştırır; ilk sütunda uygunluğu doğrular ve kısmi/uygun olmayan sonuçları açıkça ayırır.',
+                'Runs 5 solvers sequentially on the active problem, putting feasibility first and flagging partial/infeasible outputs.'
               )}
             </p>
           </div>
@@ -1190,7 +1090,7 @@ export const OptimizationWorkspaceCard: React.FC<OptimizationWorkspaceCardProps>
           />
         </div>
 
-        {(selectedAlgo === 'ga' || selectedAlgo === 'adaptive') && (
+        {selectedAlgo === 'ga' && (
           <>
             <div>
               <label style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', display: 'block', marginBottom: '0.25rem' }}>
