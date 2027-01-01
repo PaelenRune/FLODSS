@@ -59,6 +59,7 @@ import {
   EvaluationReport,
   LayoutValidationResult,
   OptimizationRunRecord,
+  ParetoAnalysisResult,
   ProblemSummary,
 } from '../types/api';
 
@@ -106,6 +107,7 @@ export const Dashboard: React.FC = () => {
   const [layout, setLayout] = useState<ContinuousLayout | null>(null);
   const [validation, setValidation] = useState<LayoutValidationResult | null>(null);
   const [evaluation, setEvaluation] = useState<EvaluationReport | null>(null);
+  const [paretoResult, setParetoResult] = useState<ParetoAnalysisResult | null>(null);
   const [selectedDeptId, setSelectedDeptId] = useState<string | null>(null);
   const [executionInfo, setExecutionInfo] = useState<{
     algorithm: string;
@@ -246,6 +248,7 @@ export const Dashboard: React.FC = () => {
     setLayout(null);
     setValidation(null);
     setEvaluation(null);
+    setParetoResult(null);
     setExecutionInfo(null);
     setQuickStatus(null);
     const custom = customProblems[problemId];
@@ -662,6 +665,7 @@ export const Dashboard: React.FC = () => {
             problem={problem}
             activeLayout={layout}
             onSelectCandidate={handleSelectParetoCandidate}
+            onAnalysisComplete={setParetoResult}
           />
           <div style={{ marginTop: '2rem' }}>
             <AlgorithmComparisonCard />
@@ -686,6 +690,7 @@ export const Dashboard: React.FC = () => {
             layout={layout}
             evaluation={evaluation}
             validation={validation}
+            paretoPortfolio={paretoResult}
             executionInfo={executionInfo}
             onImportLayout={handleImportLayout}
           />
@@ -960,6 +965,7 @@ export const Dashboard: React.FC = () => {
               layout={layout}
               evaluation={evaluation}
               validation={validation}
+              paretoPortfolio={paretoResult}
               executionInfo={executionInfo}
               onImportLayout={handleImportLayout}
             />
@@ -967,6 +973,7 @@ export const Dashboard: React.FC = () => {
               problem={problem}
               activeLayout={layout}
               onSelectCandidate={handleSelectParetoCandidate}
+              onAnalysisComplete={setParetoResult}
             />
             <AlgorithmComparisonCard />
             <AlgorithmRunnerCard />

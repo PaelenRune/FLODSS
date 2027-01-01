@@ -18,6 +18,7 @@ export interface ParetoAnalysisCardProps {
   problem?: FacilityLayoutProblem | null;
   activeLayout?: ContinuousLayout | null;
   onSelectCandidate?: (candidate: ParetoCandidate) => void;
+  onAnalysisComplete?: (result: ParetoAnalysisResult) => void;
 }
 
 function candidateToContinuousLayout(
@@ -72,7 +73,9 @@ function candidateToValidation(cand: ParetoCandidate | null, infeasibleMessage?:
 
 export const ParetoAnalysisCard: React.FC<ParetoAnalysisCardProps> = ({
   problem,
+  activeLayout,
   onSelectCandidate,
+  onAnalysisComplete,
 }) => {
   const { t } = useLanguage();
   const [analysisResult, setAnalysisResult] = useState<ParetoAnalysisResult | null>(null);
@@ -87,21 +90,54 @@ export const ParetoAnalysisCard: React.FC<ParetoAnalysisCardProps> = ({
 
   // Active solution notification feedback
   const [activeSetMessage, setActiveSetMessage] = useState<string | null>(null);
+  const requestVersionRef = React.useRef<number>(0);
+
+  const activeLayoutKey =
+    activeLayout && activeLayout.placements && Object.keys(activeLayout.placements).length > 0 &&
+    (!activeLayout.problem_id || !problem?.id || activeLayout.problem_id === problem.id)
+      ? `${activeLayout.problem_id || problem?.id || ''}:${activeLayout.layout_signature || Object.keys(activeLayout.placements).length}`
+      : '';
 
   useEffect(() => {
+    setCompareMode(false);
     loadAnalysis();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [problem?.id]);
 
   const loadAnalysis = async () => {
+    const reqVersion = ++requestVersionRef.current;
     setLoading(true);
     setError(null);
     try {
+      const extraCandidates: Array<Record<string, any>> = [];
+      if (
+        activeLayout &&
+        activeLayout.placements &&
+        Object.keys(activeLayout.placements).length > 0 &&
+        (!activeLayout.problem_id || !problem?.id || activeLayout.problem_id === problem.id)
+      ) {
+        extraCandidates.push({
+          id: activeLayout.name || t('Aktif Yerleşim', 'Active Layout'),
+          algorithm_name: activeLayout.metadata?.algorithm || activeLayout.name || t('Aktif Yerleşim', 'Active Layout'),
+          problem_id: problem?.id || activeLayout.problem_id || 'FLP_INDUSTRIAL_10',
+          placements: activeLayout.placements,
+        });
+      }
+
       const data = await fetchParetoAnalysis({
         problem_id: problem?.id || 'FLP_INDUSTRIAL_10',
         problem: problem ? (problem as any) : undefined,
+        candidates: extraCandidates.length > 0 ? extraCandidates : undefined,
         include_saved_baselines: true,
       });
+      if (requestVersionRef.current !== reqVersion) return;
       setAnalysisResult(data);
+      if (onAnalysisComplete) {
+        onAnalysisComplete(data);
+      }
+      if (data.candidates.length < 2) {
+        setCompareMode(false);
+      }
       // Default to first frontier candidate
       if (data.frontier_candidate_ids.length > 0) {
         setSelectedCandidateId(data.frontier_candidate_ids[0]);
@@ -109,18 +145,25 @@ export const ParetoAnalysisCard: React.FC<ParetoAnalysisCardProps> = ({
         if (data.frontier_candidate_ids.length > 1) {
           setCompareCandidateId(data.frontier_candidate_ids[1]);
         } else if (data.candidates.length > 1) {
-          setCompareCandidateId(data.candidates[1].candidate_id);
+          const second = data.candidates.find((c) => c.candidate_id !== data.frontier_candidate_ids[0]);
+          setCompareCandidateId(second ? second.candidate_id : null);
+        } else {
+          setCompareCandidateId(null);
         }
       } else if (data.candidates.length > 0) {
         setSelectedCandidateId(data.candidates[0].candidate_id);
-        if (data.candidates.length > 1) {
-          setCompareCandidateId(data.candidates[1].candidate_id);
-        }
+        setCompareCandidateId(data.candidates.length > 1 ? data.candidates[1].candidate_id : null);
+      } else {
+        setSelectedCandidateId(null);
+        setCompareCandidateId(null);
       }
     } catch (err: any) {
+      if (requestVersionRef.current !== reqVersion) return;
       setError(err.message || t('Pareto analizi yüklenemedi', 'Failed to load Pareto analysis'));
     } finally {
-      setLoading(false);
+      if (requestVersionRef.current === reqVersion) {
+        setLoading(false);
+      }
     }
   };
 
@@ -290,10 +333,16 @@ export const ParetoAnalysisCard: React.FC<ParetoAnalysisCardProps> = ({
     const mhcValues = candidates.map((c) => c.objective_values.material_handling_cost ?? 0);
     const relValues = candidates.map((c) => c.objective_values.relationship_satisfaction ?? 0);
 
-    const minMhc = Math.min(...mhcValues) * 0.95;
-    const maxMhc = Math.max(...mhcValues) * 1.05;
-    const minRel = Math.min(40, Math.min(...relValues) * 0.95);
-    const maxRel = Math.max(70, Math.max(...relValues) * 1.05);
+    const rawMinMhc = Math.min(...mhcValues);
+    const rawMaxMhc = Math.max(...mhcValues);
+    const mhcSpan = rawMaxMhc - rawMinMhc;
+    const minMhc = mhcSpan > 1e-6 ? Math.max(0, rawMinMhc - mhcSpan * 0.12) : Math.max(0, rawMinMhc * 0.9);
+    const maxMhc = mhcSpan > 1e-6 ? rawMaxMhc + mhcSpan * 0.12 : Math.max(10, rawMaxMhc * 1.1);
+
+    const rawMinRel = Math.min(...relValues);
+    const rawMaxRel = Math.max(...relValues);
+    const minRel = Math.max(0, Math.min(40, Math.floor(rawMinRel * 0.92)));
+    const maxRel = Math.min(100, Math.max(70, Math.ceil(rawMaxRel + 5)));
 
     const width = 640;
     const height = 320;
@@ -371,7 +420,7 @@ export const ParetoAnalysisCard: React.FC<ParetoAnalysisCardProps> = ({
               color: 'var(--text-primary, #0f172a)',
             }}
           >
-            <span>🎯</span> {t('Çok Amaçlı Pareto Frontier & Karar Destek Sistemi', 'Multi-Objective Pareto Frontier & Decision Support (Phase 15.1)')}
+            <span>🎯</span> {t('Çok Amaçlı Pareto Frontier & Karar Destek Sistemi', 'Multi-Objective Pareto Frontier & Decision Support')}
           </h2>
           <p style={{ margin: '0.35rem 0 0', fontSize: '0.875rem', color: 'var(--text-secondary, #64748b)' }}>
             {t(
@@ -383,6 +432,12 @@ export const ParetoAnalysisCard: React.FC<ParetoAnalysisCardProps> = ({
         <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
           <button
             onClick={() => setCompareMode(!compareMode)}
+            disabled={!analysisResult || analysisResult.candidates.length < 2}
+            title={
+              !analysisResult || analysisResult.candidates.length < 2
+                ? t('Karşılaştırma için en az 2 geçerli aday gerekir', 'At least 2 valid candidates are required to compare')
+                : undefined
+            }
             style={{
               padding: '0.55rem 1rem',
               backgroundColor: compareMode ? '#7c3aed' : '#ffffff',
@@ -391,7 +446,8 @@ export const ParetoAnalysisCard: React.FC<ParetoAnalysisCardProps> = ({
               borderRadius: '6px',
               fontSize: '0.875rem',
               fontWeight: 600,
-              cursor: 'pointer',
+              cursor: !analysisResult || analysisResult.candidates.length < 2 ? 'not-allowed' : 'pointer',
+              opacity: !analysisResult || analysisResult.candidates.length < 2 ? 0.55 : 1,
               display: 'flex',
               alignItems: 'center',
               gap: '0.5rem',
@@ -765,6 +821,29 @@ export const ParetoAnalysisCard: React.FC<ParetoAnalysisCardProps> = ({
         </div>
       )}
 
+      {/* Empty-state guidance when no valid candidates exist */}
+      {analysisResult && !loading && analysisResult.candidates.length === 0 && (
+        <div
+          style={{
+            backgroundColor: '#fffbeb',
+            border: '1px solid #fcd34d',
+            color: '#92400e',
+            borderRadius: '8px',
+            padding: '1rem 1.25rem',
+            marginBottom: '1.25rem',
+            fontSize: '0.85rem',
+            lineHeight: 1.5,
+          }}
+        >
+          <strong>{t('Bu problem için henüz geçerli bir Pareto adayı bulunamadı.', 'No valid Pareto candidates were found for this problem yet.')}</strong>{' '}
+          {t(
+            'Optimizasyon sekmesinden Genetik Algoritma (GA) çalıştırıp ardından "Pareto Portföyünü Yeniden Değerlendir" düğmesine tıklayabilirsiniz.',
+            'Run Genetic Algorithm (GA) from the Optimization tab and click "Re-evaluate Pareto Portfolio".'
+          )}
+          {activeLayoutKey ? '' : ''}
+        </div>
+      )}
+
       {/* Main Analysis View: 2-Column Grid (Scatter Chart & Selected Preview) */}
       {analysisResult && chartData && (
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(340px, 1.2fr) minmax(320px, 1fr)', gap: '1.5rem', marginBottom: '1.5rem' }}>
@@ -832,10 +911,14 @@ export const ParetoAnalysisCard: React.FC<ParetoAnalysisCardProps> = ({
 
                 {/* X Axis Ticks */}
                 <text x={chartData.padX} y={chartData.height - chartData.padY + 16} fontSize="9" fill="#64748b" textAnchor="middle">
-                  {Math.round(chartData.minMhc / 1000)}k
+                  {chartData.maxMhc >= 10000
+                    ? `${(chartData.minMhc / 1000).toFixed(chartData.maxMhc < 50000 ? 1 : 0)}k`
+                    : Math.round(chartData.minMhc).toLocaleString()}
                 </text>
                 <text x={chartData.width - chartData.padX} y={chartData.height - chartData.padY + 16} fontSize="9" fill="#64748b" textAnchor="middle">
-                  {Math.round(chartData.maxMhc / 1000)}k
+                  {chartData.maxMhc >= 10000
+                    ? `${(chartData.maxMhc / 1000).toFixed(chartData.maxMhc < 50000 ? 1 : 0)}k`
+                    : Math.round(chartData.maxMhc).toLocaleString()}
                 </text>
 
                 {/* Y Axis Ticks */}

@@ -237,7 +237,7 @@ export function CockpitOverview({
       <span className="context-note">
         <CircleHelp size={13}/>
         {data.live
-          ? (data.layout ? t('Canlı problem ve güncel yerleşim', 'Live problem and current layout') : t('Henüz yerleşim yok — bir çözücü çalıştırın', 'No layout yet — run a solver'))
+          ? (data.layout ? t('Canlı problem ve güncel yerleşim', 'Live problem and current layout') : t('Henüz yerleşim yok - bir çözücü çalıştırın', 'No layout yet - run a solver'))
           : t('Örnek portföy veri seti, canlı çözücü çıktısı değildir', 'Illustrative portfolio dataset, not live solver output')}
       </span>
     </div>

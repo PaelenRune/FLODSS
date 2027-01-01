@@ -189,19 +189,22 @@ export const ExportCenterCard: React.FC<ExportCenterCardProps> = ({
       ]);
     }
 
-    if (paretoPortfolio?.solutions && Array.isArray(paretoPortfolio.solutions)) {
-      paretoPortfolio.solutions.forEach((sol: any) => {
-        rows.push([
-          sol.source_algorithm || 'Candidate',
-          (sol.objectives?.material_handling_cost ?? sol.mhc ?? 0).toFixed(2),
-          (sol.objectives?.flow_distance ?? sol.flow_distance ?? 0).toFixed(2),
-          (sol.objectives?.relationship_satisfaction ?? sol.rel_satisfaction ?? 0).toFixed(2),
-          (sol.objectives?.soft_constraint_penalty ?? sol.soft_penalty ?? 0).toFixed(2),
-          sol.is_feasible ? 'YES' : 'NO',
-          sol.duration_ms?.toString() || 'N/A',
-        ]);
-      });
-    }
+    const paretoList = Array.isArray(paretoPortfolio?.candidates)
+      ? paretoPortfolio.candidates
+      : Array.isArray(paretoPortfolio?.solutions)
+        ? paretoPortfolio.solutions
+        : [];
+    paretoList.forEach((sol: any) => {
+      rows.push([
+        sol.algorithm_source || sol.source_algorithm || sol.candidate_id || 'Candidate',
+        (sol.objective_values?.material_handling_cost ?? sol.objectives?.material_handling_cost ?? sol.mhc ?? 0).toFixed(2),
+        (sol.auxiliary_metrics?.flow_distance ?? sol.objectives?.flow_distance ?? sol.flow_distance ?? 0).toFixed(2),
+        (sol.objective_values?.relationship_satisfaction ?? sol.objectives?.relationship_satisfaction ?? sol.rel_satisfaction ?? 0).toFixed(2),
+        (sol.objective_values?.soft_penalty ?? sol.objectives?.soft_constraint_penalty ?? sol.soft_penalty ?? 0).toFixed(2),
+        sol.is_feasible ? 'YES' : 'NO',
+        sol.duration_ms?.toString() || 'N/A',
+      ]);
+    });
 
     const csvContent = rows.map((r) => r.map((cell) => `"${cell.replace(/"/g, '""')}"`).join(',')).join('\n');
     downloadFile(csvContent, `flodss_algorithm_comparison_${problem?.id || 'benchmark'}.csv`, 'text/csv');
@@ -271,7 +274,7 @@ export const ExportCenterCard: React.FC<ExportCenterCardProps> = ({
           <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
             <span style={{ fontSize: '1.4rem' }}>📦</span>
             <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0 }}>
-              {t('Akademik Dışa Aktarım Merkezi ve Köken Kaydı', 'Phase 14 • Research Export Center & Provenance')}
+              {t('Akademik Dışa Aktarım Merkezi ve Köken Kaydı', 'Research Export Center & Provenance')}
             </h2>
             <span style={{
               fontSize: '0.75rem',

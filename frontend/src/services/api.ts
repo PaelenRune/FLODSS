@@ -131,11 +131,7 @@ export async function fetchSystemHealth(): Promise<SystemStatus> {
  * Fetch catalog of available example benchmark problems.
  */
 export async function fetchExampleProblems(): Promise<ProblemSummary[]> {
-  const response = await fetch(`${API_BASE}/problems/examples`, {
-    headers: {
-      'Accept': 'application/json',
-    },
-  });
+  const response = await authFetch(`${API_BASE}/problems/examples`);
 
   if (!response.ok) {
     throw new Error(`Failed to fetch example problems (HTTP ${response.status})`);
@@ -148,11 +144,7 @@ export async function fetchExampleProblems(): Promise<ProblemSummary[]> {
  * Fetch a complete problem specification by ID.
  */
 export async function fetchExampleProblem(problemId: string): Promise<FacilityLayoutProblem> {
-  const response = await fetch(`${API_BASE}/problems/examples/${encodeURIComponent(problemId)}`, {
-    headers: {
-      'Accept': 'application/json',
-    },
-  });
+  const response = await authFetch(`${API_BASE}/problems/examples/${encodeURIComponent(problemId)}`);
 
   if (!response.ok) {
     throw new Error(`Failed to load problem '${problemId}' (HTTP ${response.status})`);
@@ -165,11 +157,10 @@ export async function fetchExampleProblem(problemId: string): Promise<FacilityLa
  * Validate a problem payload against schema and integrity rules.
  */
 export async function validateProblemPayload(payload: any): Promise<ProblemValidationReport> {
-  const response = await fetch(`${API_BASE}/problems/validate`, {
+  const response = await authFetch(`${API_BASE}/problems/validate`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
     },
     body: JSON.stringify(payload),
   });
@@ -185,11 +176,7 @@ export async function validateProblemPayload(payload: any): Promise<ProblemValid
  * Fetch catalog of available layout examples.
  */
 export async function fetchExampleLayouts(): Promise<LayoutExampleSummary[]> {
-  const response = await fetch(`${API_BASE}/layouts/examples`, {
-    headers: {
-      'Accept': 'application/json',
-    },
-  });
+  const response = await authFetch(`${API_BASE}/layouts/examples`);
 
   if (!response.ok) {
     throw new Error(`Failed to fetch layout examples (HTTP ${response.status})`);
@@ -202,11 +189,7 @@ export async function fetchExampleLayouts(): Promise<LayoutExampleSummary[]> {
  * Fetch a specific layout example by ID.
  */
 export async function fetchExampleLayout(layoutId: string): Promise<ContinuousLayout> {
-  const response = await fetch(`${API_BASE}/layouts/examples/${encodeURIComponent(layoutId)}`, {
-    headers: {
-      'Accept': 'application/json',
-    },
-  });
+  const response = await authFetch(`${API_BASE}/layouts/examples/${encodeURIComponent(layoutId)}`);
 
   if (!response.ok) {
     throw new Error(`Failed to load layout '${layoutId}' (HTTP ${response.status})`);
@@ -223,11 +206,10 @@ export async function validateLayout(
   layout: ContinuousLayout,
   problem?: Record<string, any>
 ): Promise<LayoutValidationResult> {
-  const response = await fetch(`${API_BASE}/layouts/validate`, {
+  const response = await authFetch(`${API_BASE}/layouts/validate`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
     },
     body: JSON.stringify({
       problem_id: problemId,
@@ -252,11 +234,10 @@ export async function evaluateLayout(
   config?: Record<string, any>,
   problem?: Record<string, any>
 ): Promise<EvaluationReport> {
-  const response = await fetch(`${API_BASE}/evaluation/evaluate`, {
+  const response = await authFetch(`${API_BASE}/evaluation/evaluate`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
     },
     body: JSON.stringify({
       problem_id: problemId,
@@ -281,11 +262,10 @@ export async function compareLayouts(
   layouts: Array<ContinuousLayout | Record<string, any>>,
   config?: Record<string, any>
 ): Promise<ComparisonReport> {
-  const response = await fetch(`${API_BASE}/evaluation/compare`, {
+  const response = await authFetch(`${API_BASE}/evaluation/compare`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
     },
     body: JSON.stringify({
       problem_id: problemId,
@@ -339,11 +319,10 @@ export async function fetchAlgorithms(): Promise<AlgorithmMetadata[]> {
  * Execute CORELAP layout construction heuristic.
  */
 export async function solveCORELAP(payload: CORELAPSolveRequest): Promise<CORELAPSolveResponse> {
-  const response = await fetch(`${API_BASE}/algorithms/corelap/solve`, {
+  const response = await authFetch(`${API_BASE}/algorithms/corelap/solve`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
     },
     body: JSON.stringify(payload),
   });
@@ -360,11 +339,10 @@ export async function solveCORELAP(payload: CORELAPSolveRequest): Promise<CORELA
  * Execute CRAFT pairwise exchange layout improvement heuristic.
  */
 export async function solveCRAFT(payload: CRAFTSolveRequest): Promise<CRAFTSolveResponse> {
-  const response = await fetch(`${API_BASE}/algorithms/craft/solve`, {
+  const response = await authFetch(`${API_BASE}/algorithms/craft/solve`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
     },
     body: JSON.stringify(payload),
   });
@@ -381,11 +359,10 @@ export async function solveCRAFT(payload: CRAFTSolveRequest): Promise<CRAFTSolve
  * Execute ALDEP multi-candidate layout construction heuristic.
  */
 export async function solveALDEP(payload: ALDEPSolveRequest): Promise<ALDEPSolveResponse> {
-  const response = await fetch(`${API_BASE}/algorithms/aldep/solve`, {
+  const response = await authFetch(`${API_BASE}/algorithms/aldep/solve`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
     },
     body: JSON.stringify(payload),
   });
@@ -406,11 +383,10 @@ export async function solveALDEP(payload: ALDEPSolveRequest): Promise<ALDEPSolve
  * Trigger systematic benchmark run across CORELAP, ALDEP, and CRAFT.
  */
 export async function runBenchmark(payload?: BenchmarkRunRequest): Promise<BenchmarkResult> {
-  const response = await fetch(`${API_BASE}/benchmarks/run`, {
+  const response = await authFetch(`${API_BASE}/benchmarks/run`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
     },
     body: JSON.stringify(payload || {}),
   });
@@ -465,11 +441,10 @@ export async function getBenchmarkResult(runId: string): Promise<BenchmarkResult
 export async function solveFeasibleGenerator(
   payload: FeasibleGeneratorSolveRequest
 ): Promise<FeasibleGeneratorSolveResponse> {
-  const response = await fetch(`${API_BASE}/algorithms/feasible-generator/solve`, {
+  const response = await authFetch(`${API_BASE}/algorithms/feasible-generator/solve`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
     },
     body: JSON.stringify(payload),
   });
@@ -488,11 +463,10 @@ export async function solveFeasibleGenerator(
 export async function solveGeneticAlgorithm(
   payload: GASolveRequest
 ): Promise<GASolveResponse> {
-  const response = await fetch(`${API_BASE}/algorithms/genetic/solve`, {
+  const response = await authFetch(`${API_BASE}/algorithms/genetic/solve`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
     },
     body: JSON.stringify(payload),
   });
@@ -511,11 +485,10 @@ export async function solveGeneticAlgorithm(
 export async function fetchParetoAnalysis(
   payload?: ParetoAnalyzeRequest
 ): Promise<ParetoAnalysisResult> {
-  const response = await fetch(`${API_BASE}/pareto/analyze`, {
+  const response = await authFetch(`${API_BASE}/pareto/analyze`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
     },
     body: JSON.stringify(payload || { problem_id: 'FLP_INDUSTRIAL_10', include_saved_baselines: true }),
   });
@@ -620,11 +593,10 @@ export async function previewAIPayload(
 export async function explainLocal(
   payload: ExplainLocalRequest
 ): Promise<AIExplanationResult> {
-  const response = await fetch(`${API_BASE}/ai/explain-local`, {
+  const response = await authFetch(`${API_BASE}/ai/explain-local`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
     },
     body: JSON.stringify(payload),
   });
@@ -643,11 +615,10 @@ export async function explainLocal(
 export async function grantAIConsent(
   payload: GrantConsentRequest
 ): Promise<GrantConsentResponse> {
-  const response = await fetch(`${API_BASE}/ai/grant-consent`, {
+  const response = await authFetch(`${API_BASE}/ai/grant-consent`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
     },
     body: JSON.stringify(payload),
   });
@@ -666,11 +637,10 @@ export async function grantAIConsent(
 export async function explainGemini(
   payload: ExplainGeminiRequest
 ): Promise<AIExplanationResult> {
-  const response = await fetch(`${API_BASE}/ai/explain-gemini`, {
+  const response = await authFetch(`${API_BASE}/ai/explain-gemini`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      'Accept': 'application/json',
     },
     body: JSON.stringify(payload),
   });

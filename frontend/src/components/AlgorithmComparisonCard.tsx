@@ -63,7 +63,7 @@ export const AlgorithmComparisonCard: React.FC = () => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '1rem', marginBottom: '1.25rem' }}>
         <div>
           <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: 0, display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-            <span>📊</span> {t('Algoritma Kıyaslama ve Karşılaştırma Matrisi (CORELAP / ALDEP / CRAFT)', 'Algorithm Benchmark & Comparison (Phase 7.1)')}
+            <span>📊</span> {t('Algoritma Kıyaslama ve Karşılaştırma Matrisi (CORELAP / ALDEP / CRAFT)', 'Algorithm Benchmark & Comparison Matrix')}
           </h2>
           <p style={{ margin: '0.25rem 0 0', fontSize: '0.85rem', color: 'var(--text-secondary, #64748b)' }}>
             {t(

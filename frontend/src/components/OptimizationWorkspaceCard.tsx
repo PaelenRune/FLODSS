@@ -125,11 +125,11 @@ interface AlgorithmInfo {
 
 const ALGORITHM_DETAILS: Record<AlgorithmType, AlgorithmInfo> = {
   ga: {
-    name: 'Genetic Algorithm v1 (Slicing Tree)',
+    name: 'Genetic Algorithm (GA-FBS)',
     categoryTr: 'Stokastik Popülasyon Tabanlı Metasezgisel',
     categoryEn: 'Stochastic Population-Based Metaheuristic',
-    descriptionTr: 'Dilimleme Ağacı (Slicing Tree) kromozom temsili, alan koruyucu Hol Çözümleme, Sıra Çaprazlama (OX) ve çoklu mutasyon operatörleri.',
-    descriptionEn: 'Slicing-tree chromosome representation with area-preserving bay decoding, order crossover, and multi-operator mutation.',
+    descriptionTr: 'Esnek Koridor Yapısı (Flexible Bay Structure, FBS) kromozom temsili, alan koruyucu analitik dekoder, Sıra Çaprazlama (OX) ve koridor mutasyon operatörleri.',
+    descriptionEn: 'Flexible Bay Structure (FBS) chromosome representation with area-preserving analytical decoding, order crossover (OX), and bay mutation operators.',
     supportedConditionsTr: [
       'Sürekli 2D dikdörtgensel yerleşim temsili.',
       'Sıfır ikili çakışma ve tam alan korunumu garantisi.',
@@ -179,7 +179,7 @@ const ALGORITHM_DETAILS: Record<AlgorithmType, AlgorithmInfo> = {
     descriptionTr: 'SLP REL Matrisi üzerinden hesaplanan Toplam Yakınlık Puanlarına (TCR) göre bölümleri sırayla yerleştiren kurucu sezgisel.',
     descriptionEn: 'Constructive algorithm placing departments sequentially based on Total Closeness Rating (TCR) computed from the REL matrix.',
     supportedConditionsTr: [
-      'Niteliksel Sistematik Yerleşim Planlaması (SLP — A, E, I, O, U, X) odaklıdır.',
+      'Niteliksel Sistematik Yerleşim Planlaması (SLP: A, E, I, O, U, X) odaklıdır.',
       'En yüksek TCR puanına sahip bölümü tesis merkezine ilk olarak yerleştirir.',
     ],
     supportedConditionsEn: [
@@ -311,7 +311,7 @@ export const OptimizationWorkspaceCard: React.FC<OptimizationWorkspaceCardProps>
           setFailureNotice({
             reason: t('Genetic Algorithm tam Feasible bir kromozom bulamadan sonlandı.', 'Genetic search terminated without finding a fully feasible chromosome.'),
             partial: res.continuous_layout !== null,
-            fallback: t('Slicing Tree arama uzayını genişletmek için Population Size veya Generations değerini artırın.', 'Increase population size or generations to expand slicing-tree exploration.'),
+            fallback: t('Esnek Koridor (FBS) arama uzayını genişletmek için Popülasyon Boyutu veya Nesil Sayısını artırın.', 'Increase population size or generations to expand Flexible Bay (FBS) exploration.'),
           });
           setExecutionStatus(t('Tamamlandı (Infeasible)', 'Algorithm Completed (Infeasible)'));
         } else {
